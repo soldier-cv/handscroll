@@ -1,0 +1,57 @@
+/* 长卷 · 设计 token。唯一来源是 docs/design.md §3.1（C · 素墨一印）。 */
+:root {
+  --paper-0: #ede6d6;
+  --paper-1: #e4dcc9;
+  --paper-2: #d9cfb8;
+  --line: #c9c0aa;
+  --line-2: #b0a58c;
+  --ink: #221f18;
+  --ink-2: #4e4738;
+  --ink-3: #665f4f;
+  --ink-0: #17150f;
+  --on-ink: #ede6d6;
+  --seal: #b0432e;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--paper-0);
+  color: var(--ink);
+  font: 12px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}

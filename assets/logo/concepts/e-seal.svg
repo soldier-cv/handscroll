@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 印</title>
+  <path fill="#221F18" d="
+    M76 40 H180 A36 36 0 0 1 216 76 V180 A36 36 0 0 1 180 216 H76 A36 36 0 0 1 40 180 V76 A36 36 0 0 1 76 40 Z
+    M112 20 V236 H144 V20 Z
+  "/>
+</svg>

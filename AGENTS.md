@@ -1,0 +1,48 @@
+# 长卷 · handscroll — Agent 工作规约
+
+## 0. 定位
+
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `D:\project\agent-repo\handscroll`，分支 `main`，**暂无 git remote**（先自用分发）。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`，标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+
+## 1. 运行环境事实
+
+- Node ≥ 22（以 `package.json` 的 `engines` 为准）；版本以 `node -v` 为准，不要写死在文档里。
+- 扩展产物在 `.output/chrome-mv3/`；加载方式 `chrome://extensions` → 开发者模式 → 加载已解压的扩展程序。发版入口 `npm run zip` → `.output/handscroll-<版本>-chrome.zip`。
+- 版本真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + tag，CI 校验三者一致；不要另记一份版本号。
+- 运行时图标只从 `public/icons/` 与 `public/favicon.ico` 进包；仓库根 `favicon.svg` 只给 OpenChamber 项目列表用，不参与打包。`assets/logo/` 是母版与过程稿，**不要**把整个 `assets/` 设为 publicDir。
+- 生成类型在 `.wxt/`（`npm run prepare` 产出），提交时不入库。
+- 页内脚本 `entrypoints/injected.ts` 是 WXT 的 unlisted script，输出 `injected.js`，由 `chrome.scripting.executeScript({ files: ["injected.js"] })` 按需注入。
+- 更新端点：`http://100.64.0.88:8088/res/handscroll/version.json`（88 服务器 static-deploy 的免鉴权 `/res` 区），版本号唯一真源是**分发 zip 内的 manifest.json**；`tools/ci/publish.py` 产出整包端点，`.woodpecker.yml` 在 tag / manual 时落盘 + smoke。本机可用 `--res <临时目录>` 模拟，不要直接写生产 `/res`。
+- 更新检查的主机权限是 `optional_host_permissions`，默认零网络权限；`chrome.permissions.request` 必须在用户手势里调（设置页「立即检查」按钮），不能放到 background / 页面加载时。
+
+## 2. 硬规则（违反怎么发现）
+
+1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
+2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线 `align-art.js` 全部齐平。
+3. **一个屏只有一个实心墨块**：主按钮 `ink` 反相，其余描边或纯文字；朱砂 `#B0432E` 只给「正在录」，不做文字。token 唯一来源是 `src/ui/tokens.css`。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果）。
+4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`。
+5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：页内采集闭环集成验证（真滚动、真抓帧消息、真还原）。
+
+## 3. 开发与验证流程
+
+- 开工先 `git fetch && git pull --ff-only` 拉齐远端（当前无 remote 时跳过）。
+- 改代码 → `npm run check`（typecheck + lint + format:check + test + build）→ 失败就地修，不允许留红。
+- 改界面后，除了单测，还要用无头 Chrome 截图看一眼 `popup.html` / `options.html` / `result.html?list=1`：起 `python -m http.server 8765 --directory .output/chrome-mv3`，再用 `chrome --headless=new --screenshot=... http://127.0.0.1:8765/popup.html`。（无 chrome API 时页面会显示初始化提示，属正常。）
+- 提交用 Conventional Commits：`<type>(<scope>): 中文描述`，一次提交只干一件事。
+
+## 4. 已知坑
+
+- **TypeScript 7 的 npm 包只有原生 `tsc`，不导出编译器 JS API**，所以 `typescript-eslint` 用不了；lint 是 oxlint，别再往回加 ESLint 的 TS 插件。
+- **`[hidden]` 会被组件 CSS 的 `display:flex` 覆盖**，`src/ui/app.css` 里有 `!important` 兜底，删了弹窗会同时显示空闲页和录制页。
+- **快捷键被占用**时 `chrome.commands.getAll()` 返回空串，设置页要显示「去修改」，不要静默。
+- **`getDisplayMedia` 在 offscreen document 里需要系统选择器**，失败要回 `bg:recordError` 并说明原因，不能装作成功。
+- 用 WXT 的 `defineBackground` / `defineUnlistedScript` 必须 `export default`，否则构建报 "Default export not found"。
+- **WXT 会从 options 入口自己推导 `options_ui` 并覆盖 `manifest` 里写的值**；本项目在 `wxt.config.ts` 的 `build:manifestGenerated` 钩子里把 `open_in_tab` 设成 `true`。
+
+## 5. 决策日志
+
+- 2026-11-14：配色定 C · 素墨一印（纸面面板 + 墨面覆盖层，唯一彩色是录制中的朱砂），见 `docs/design.md` §14.3。
+- 2026-11-14：标志定 A · 卷心 · 印（墨印 + 挖空纸带），见 `docs/identity.md`。
+- 2026-11-15：工具链按 npm latest 锁定；因 TS7 无 JS API，lint 选 oxlint。
+- 2026-11-15：录制配置按场景复核（`docs/scenarios.md`）；音频四档、帧率、码率、DPR、HUD 实际配置对齐需求。
+- 2026-11-15：**规则 1 从「不引入任何网络请求」改为「不做云服务」**——禁的是上传用户数据 / 账号 / 同步 / 遥测，放行只读的内网版本查询。按 ZeroOmega 同等方式做本地升级：`/res/handscroll/` 端点 + `optional_host_permissions` 按需授权 + 设置页「更新」分组 + 复制命令 + 重载；未打包扩展不静默自更新。远端 `origin` = `https://github.com/soldier-cv/handscroll.git`。

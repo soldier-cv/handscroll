@@ -1,0 +1,212 @@
+/**
+ * 扩展各上下文之间的消息协议。
+ *
+ * 前缀就是路由：
+ *   ui:  弹窗 / 设置 / 结果页 → background
+ *   bg:  injected / offscreen → background
+ *   page: background → 指定标签页的 injected 脚本
+ *   rec: background → offscreen document
+ *   state: background → 所有扩展页面（弹窗、设置、结果）
+ *
+ * chrome.runtime.sendMessage 会广播给除发送者外的所有扩展上下文，
+ * 所以每个监听器只处理自己前缀的消息，其余直接返回 false。
+ */
+
+import type {
+  AudioMode,
+  CaptureMode,
+  CapturePreset,
+  FrameRate,
+  Rect,
+  RecordSource,
+  StickyMode,
+  FrameMeta,
+  Gap,
+} from "./types";
+
+export const MSG = {
+  UI_CAPTURE: "ui:capture",
+  UI_RECORD: "ui:record",
+  UI_STOP: "ui:stop",
+  UI_PAUSE: "ui:pause",
+  UI_RESUME: "ui:resume",
+  UI_DISCARD: "ui:discard",
+  UI_LIST: "ui:list",
+  UI_STATUS: "ui:status",
+  UI_OPEN_OPTIONS: "ui:openOptions",
+  UI_OPEN_RESULT: "ui:openResult",
+  UI_DELETE: "ui:delete",
+  UI_SHORTCUTS: "ui:shortcuts",
+  UI_CHECK_UPDATE: "ui:checkUpdate",
+  UI_UPDATE_STATUS: "ui:updateStatus",
+
+  BG_GRAB_FRAME: "bg:grabFrame",
+  BG_CAPTURE_PROGRESS: "bg:captureProgress",
+  BG_CAPTURE_DONE: "bg:captureDone",
+  BG_REGION_RESULT: "bg:regionResult",
+  BG_RECORD_DONE: "bg:recordDone",
+  BG_RECORD_ERROR: "bg:recordError",
+
+  PAGE_SELECT_REGION: "page:selectRegion",
+  PAGE_START_CAPTURE: "page:startCapture",
+  PAGE_CANCEL: "page:cancel",
+  PAGE_HUD: "page:hud",
+
+  REC_START: "rec:start",
+  REC_STOP: "rec:stop",
+  REC_PAUSE: "rec:pause",
+  REC_RESUME: "rec:resume",
+  REC_DISCARD: "rec:discard",
+
+  STATE_CHANGED: "state:changed",
+  UPDATE_CHANGED: "update:changed",
+} as const;
+
+export type MsgType = (typeof MSG)[keyof typeof MSG];
+
+export interface Envelope<P = unknown> {
+  type: MsgType | string;
+  payload?: P;
+}
+
+export interface UiCapturePayload {
+  mode: CaptureMode;
+}
+export interface UiRecordPayload {
+  source: RecordSource;
+}
+export interface PageSelectRegionPayload {
+  mode: "capture" | "record";
+}
+export interface PageStartCapturePayload {
+  rect: Rect | null;
+  preset: CapturePreset;
+  settleMs: number;
+  overlapPx: number;
+  sticky: StickyMode;
+  overflow: "split" | "clip";
+  title: string;
+}
+export interface GrabFramePayload {
+  docY: number;
+  viewportHeight: number;
+  width: number;
+  height: number;
+  dpr: number;
+}
+export interface CaptureDonePayload {
+  frames: FrameMeta[];
+  gaps: Gap[];
+  cancelled: boolean;
+  title: string;
+  region: Rect | null;
+}
+export interface RecStartPayload {
+  itemId: string;
+  source: RecordSource;
+  streamId: string | null;
+  rect: Rect | null;
+  audio: AudioMode;
+  bitrate: number;
+  frameRate: FrameRate;
+  title: string;
+  /** 框选裁切用的设备像素比，来自被录页面，不再写死 1。 */
+  dpr: number;
+}
+/** offscreen 回给 background 的实际录制参数；用户要求了声音却没拿到音轨时要说明。 */
+export interface RecStartedReply {
+  started: boolean;
+  reason?: string;
+  audioTracks?: number;
+  warnings?: string[];
+}
+export interface RecordDonePayload {
+  itemId: string;
+  durationMs: number;
+  size: number;
+  mime: string;
+  width: number;
+  height: number;
+}
+export interface RecordErrorPayload {
+  reason: string;
+}
+export interface CaptureProgressPayload {
+  done: number;
+  total: number;
+  width: number;
+  height: number;
+}
+export interface HudPayload {
+  kind: "capture" | "record";
+  state: "running" | "paused" | "done" | "error";
+  elapsedMs?: number;
+  progress?: CaptureProgressPayload;
+  note?: string;
+}
+
+export type SessionState = "idle" | "selecting" | "capturing" | "recording" | "paused";
+
+export interface StatusPayload {
+  state: SessionState;
+  elapsedMs: number;
+  progress: CaptureProgressPayload | null;
+  itemId: string | null;
+  shortcuts: { capture: string; record: string; conflict: boolean };
+}
+
+export function isEnvelope(value: unknown): value is Envelope {
+  return (
+    typeof value === "object" && value !== null && typeof (value as Envelope).type === "string"
+  );
+}
+
+/** 发送一条消息；没有接收者时返回 null 而不是抛错。 */
+export async function send<P, R = void>(type: MsgType | string, payload?: P): Promise<R | null> {
+  try {
+    return (await chrome.runtime.sendMessage({ type, payload } as Envelope<P>)) as R | null;
+  } catch (error) {
+    const text = String(error);
+    if (text.includes("Could not establish connection") || text.includes("No receiving end")) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** 发给某个标签页的 injected 脚本。 */
+export async function sendToTab<P, R = void>(
+  tabId: number,
+  type: MsgType | string,
+  payload?: P,
+): Promise<R | null> {
+  try {
+    return (await chrome.tabs.sendMessage(tabId, { type, payload } as Envelope<P>)) as R | null;
+  } catch {
+    return null;
+  }
+}
+
+/** 注册只处理指定前缀的监听器。未命中的消息返回 false，不占用响应通道。 */
+export function onMessages(
+  prefixes: readonly string[],
+  handler: (msg: Envelope<unknown>) => unknown | Promise<unknown>,
+): void {
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!isEnvelope(message)) return false;
+    if (!prefixes.some((prefix) => message.type.startsWith(prefix))) return false;
+    Promise.resolve()
+      .then(() => handler(message))
+      .then((result) => sendResponse(result ?? null))
+      .catch((error) => sendResponse({ error: String(error) }));
+    return true;
+  });
+}
+
+export function isErrorReply(value: unknown): value is { error: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { error?: unknown }).error === "string"
+  );
+}

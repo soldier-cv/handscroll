@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 卷筒 v3</title>
+  <path fill="#221F18" d="
+    M92 24 H164 V140 H92 Z
+    M80 132 H176 A30 30 0 0 1 206 162 A30 30 0 0 1 176 192 H80 A30 30 0 0 1 50 162 A30 30 0 0 1 80 132 Z
+  "/>
+</svg>

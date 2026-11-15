@@ -1,0 +1,293 @@
+/**
+ * offscreen document：录制真正发生的地方。
+ *
+ * service worker 不能持有 MediaStream，扩展弹窗又会在用户点页面时关闭，
+ * 所以流与 MediaRecorder 留在这个没有界面的扩展页面里。录制分片边录边写进
+ * IndexedDB（每 2 MB 一次），内存只留一小段缓冲，长录制不会撑爆内存。
+ * 成品 Blob 也直接写进扩展自己的 IndexedDB，消息只回传元数据。
+ */
+
+import { MSG, onMessages, send } from "../shared/messages";
+import type { RecStartPayload, RecStartedReply } from "../shared/messages";
+import { appendChunk, clearChunks, putItem, readChunks } from "../shared/db";
+import type { StoredItem } from "../shared/types";
+import { resolveAudioPlan } from "../recorder/audio-plan";
+
+let current: RecStartPayload | null = null;
+let activeItemId = "";
+let stream: MediaStream | null = null;
+let recorder: MediaRecorder | null = null;
+/** 内存里只留一小段缓冲，攒够 2 MB 就写进 IndexedDB。 */
+let buffer: Blob[] = [];
+let bufferBytes = 0;
+let chunkIndex = 0;
+let flushChain: Promise<void> = Promise.resolve();
+const FLUSH_THRESHOLD = 2 * 1024 * 1024;
+let startedAt = 0;
+let discarded = false;
+let cropCleanup: (() => void) | null = null;
+let mimeType = "video/webm";
+
+function pickMimeType(): string {
+  const candidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  for (const candidate of candidates) {
+    if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+  }
+  return "video/webm";
+}
+
+/** 框选录制：把标签页流按矩形裁切后再录，输出的视频就是精确尺寸。 */
+async function cropTabStream(
+  input: MediaStream,
+  payload: RecStartPayload,
+  frameRate: 30 | 60,
+): Promise<MediaStream> {
+  const rect = payload.rect!;
+  const dpr = payload.dpr || 1;
+  const video = document.createElement("video");
+  video.srcObject = input;
+  video.muted = true;
+  await video.play();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("无法创建裁切画布");
+  let raf = 0;
+  const draw = () => {
+    context.drawImage(
+      video,
+      rect.x * dpr,
+      rect.y * dpr,
+      canvas.width,
+      canvas.height,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+    raf = requestAnimationFrame(draw);
+  };
+  raf = requestAnimationFrame(draw);
+  cropCleanup = () => {
+    cancelAnimationFrame(raf);
+    video.pause();
+    video.srcObject = null;
+    cropCleanup = null;
+  };
+  const output = canvas.captureStream(frameRate);
+  for (const track of input.getAudioTracks()) output.addTrack(track);
+  return output;
+}
+
+/** 麦克风是独立的一路，和"页面声音 / 系统音频"分开请求。 */
+async function addMicrophone(stream: MediaStream): Promise<void> {
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+  for (const track of mic.getAudioTracks()) stream.addTrack(track);
+}
+
+async function acquireStream(
+  payload: RecStartPayload,
+): Promise<{ stream: MediaStream; warnings: string[] }> {
+  const plan = resolveAudioPlan(payload.source, payload.audio);
+  const warnings: string[] = [];
+  let stream: MediaStream;
+
+  if (payload.source === "screen") {
+    // 系统选择器由浏览器弹出；这里不承诺"一键开录"（design.md P9）。
+    // audio: true 请求的是系统 / 被共享标签页的音频，不是麦克风。
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: payload.frameRate },
+      audio: plan.systemAudio,
+    });
+  } else {
+    if (!payload.streamId) throw new Error("缺少标签页画面流");
+    const constraints = {
+      video: {
+        mandatory: {
+          chromeMediaSource: "tab",
+          chromeMediaSourceId: payload.streamId,
+          maxFrameRate: payload.frameRate,
+        },
+      },
+      audio: plan.systemAudio
+        ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: payload.streamId } }
+        : false,
+    } as unknown as MediaStreamConstraints;
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+  }
+
+  if (plan.microphone) {
+    try {
+      await addMicrophone(stream);
+    } catch (error) {
+      warnings.push(`麦克风没打开：${String(error)}`);
+    }
+  }
+
+  // FR-R12：用户要了声音却没拿到音轨，明确说出来，不静默产出无声视频
+  if (payload.audio !== "off" && stream.getAudioTracks().length === 0) {
+    warnings.push(
+      plan.systemAudio ? "没录到页面声音（页面可能无声或系统未共享音频）" : "没录到麦克风声音",
+    );
+  }
+
+  if (payload.source === "region" && payload.rect) {
+    stream = await cropTabStream(stream, payload, payload.frameRate);
+  }
+  return { stream, warnings };
+}
+
+async function flush(): Promise<void> {
+  if (buffer.length === 0 || !activeItemId) return;
+  const itemId = activeItemId;
+  const pending = buffer;
+  buffer = [];
+  bufferBytes = 0;
+  for (const blob of pending) {
+    await appendChunk(itemId, chunkIndex, blob);
+    chunkIndex += 1;
+  }
+}
+
+function queueFlush(): void {
+  flushChain = flushChain
+    .then(() => flush())
+    .catch(() => {
+      // 落盘失败不应打断录制；结束时 readChunks 会暴露缺片
+    });
+}
+
+async function release(): Promise<void> {
+  cropCleanup?.();
+  for (const track of stream?.getTracks() ?? []) track.stop();
+  stream = null;
+  recorder = null;
+  current = null;
+  activeItemId = "";
+  buffer = [];
+  bufferBytes = 0;
+  chunkIndex = 0;
+  flushChain = Promise.resolve();
+}
+
+async function finish(): Promise<void> {
+  const payload = current;
+  if (!payload) return;
+  const durationMs = Date.now() - startedAt;
+  const videoTrack = stream?.getVideoTracks()[0];
+  const settings = videoTrack?.getSettings();
+  const width = Math.round(settings?.width ?? 0);
+  const height = Math.round(settings?.height ?? 0);
+
+  const wasDiscarded = discarded;
+  current = null;
+
+  await flushChain;
+  await flush();
+  const parts = await readChunks(payload.itemId);
+  const blob = new Blob(parts, { type: mimeType });
+  await clearChunks(payload.itemId);
+
+  if (!wasDiscarded && blob.size > 0) {
+    const item: StoredItem = {
+      id: payload.itemId,
+      kind: "video",
+      name: payload.title,
+      createdAt: Date.now(),
+      width: Math.max(1, width),
+      height: Math.max(1, height),
+      durationMs,
+      blobs: [blob],
+      size: blob.size,
+      mime: blob.type || mimeType,
+    };
+    await putItem(item);
+    await send(MSG.BG_RECORD_DONE, {
+      itemId: item.id,
+      durationMs,
+      size: blob.size,
+      mime: item.mime,
+      width: item.width,
+      height: item.height,
+    });
+  }
+  await release();
+}
+
+async function start(payload: RecStartPayload): Promise<RecStartedReply> {
+  if (recorder && recorder.state !== "inactive") {
+    return { started: false, reason: "已有录制在进行" };
+  }
+  try {
+    mimeType = pickMimeType();
+    const acquired = await acquireStream(payload);
+    stream = acquired.stream;
+    current = payload;
+    activeItemId = payload.itemId;
+    buffer = [];
+    bufferBytes = 0;
+    chunkIndex = 0;
+    flushChain = Promise.resolve();
+    startedAt = Date.now();
+    discarded = false;
+    recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: payload.bitrate,
+    });
+    recorder.ondataavailable = (event) => {
+      if (event.data.size === 0) return;
+      buffer.push(event.data);
+      bufferBytes += event.data.size;
+      if (bufferBytes >= FLUSH_THRESHOLD) queueFlush();
+    };
+    recorder.onstop = () => void finish();
+    recorder.onerror = () => void send(MSG.BG_RECORD_ERROR, { reason: "录制设备出错" });
+    recorder.start(1000);
+
+    const activeRecorder = recorder;
+    const [videoTrack] = stream.getVideoTracks();
+    if (videoTrack) {
+      videoTrack.addEventListener("ended", () => {
+        if (activeRecorder.state !== "inactive") activeRecorder.stop();
+      });
+    }
+    return {
+      started: true,
+      audioTracks: stream.getAudioTracks().length,
+      warnings: acquired.warnings,
+    };
+  } catch (error) {
+    await clearChunks(payload.itemId).catch(() => {});
+    await release();
+    return { started: false, reason: String(error) };
+  }
+}
+
+function stop(): void {
+  if (recorder?.state === "paused") recorder.resume();
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  else void release();
+}
+
+onMessages(["rec:"], async (msg) => {
+  switch (msg.type) {
+    case MSG.REC_START:
+      return start(msg.payload as RecStartPayload);
+    case MSG.REC_STOP:
+      stop();
+      return { ok: true };
+    case MSG.REC_PAUSE:
+      if (recorder?.state === "recording") recorder.pause();
+      return { ok: true };
+    case MSG.REC_RESUME:
+      if (recorder?.state === "paused") recorder.resume();
+      return { ok: true };
+    case MSG.REC_DISCARD:
+      discarded = true;
+      stop();
+      return { ok: true };
+    default:
+      return null;
+  }
+});

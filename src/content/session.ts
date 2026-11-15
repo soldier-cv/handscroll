@@ -1,0 +1,178 @@
+import { MSG, isErrorReply, send } from "../shared/messages";
+import type {
+  CaptureDonePayload,
+  CaptureProgressPayload,
+  PageStartCapturePayload,
+} from "../shared/messages";
+import type { FrameMeta, Rect } from "../shared/types";
+import { buildScrollPlan, clamp } from "../capture/geometry";
+import { Overlay } from "./overlay";
+
+export interface PageMeasure {
+  docHeight: number;
+  viewportHeight: number;
+  viewportWidth: number;
+  dpr: number;
+}
+
+export function measure(): PageMeasure {
+  const doc = document.documentElement;
+  const body = document.body;
+  return {
+    docHeight: Math.max(doc?.scrollHeight ?? 0, body?.scrollHeight ?? 0, window.innerHeight),
+    viewportHeight: window.innerHeight,
+    viewportWidth: window.innerWidth,
+    dpr: window.devicePixelRatio || 1,
+  };
+}
+
+/** 自适应等待：没有待加载图片 + 连续两帧布局高度不变，最多等 maxMs。 */
+export async function waitForStable(maxMs: number): Promise<void> {
+  const start = performance.now();
+  let lastHeight = -1;
+  let stable = 0;
+  while (performance.now() - start < maxMs) {
+    const pending = Array.from(document.images ?? []).some((image) => !image.complete);
+    const height = Math.max(
+      document.documentElement?.scrollHeight ?? 0,
+      document.body?.scrollHeight ?? 0,
+    );
+    if (!pending && height === lastHeight) stable += 1;
+    else stable = 0;
+    lastHeight = height;
+    if (stable >= 2) return;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+/** 采集期间隐藏吸顶 / 固定元素，返回还原函数。只改 visibility，不动布局。 */
+export function hideSticky(): () => void {
+  const changed: Array<{ el: HTMLElement; value: string }> = [];
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
+    if (el.closest("#handscroll-overlay-host")) continue;
+    const style = window.getComputedStyle(el);
+    if (style.position === "fixed" || style.position === "sticky") {
+      changed.push({ el, value: el.style.visibility });
+      el.style.visibility = "hidden";
+    }
+  }
+  return () => {
+    for (const { el, value } of changed) el.style.visibility = value;
+  };
+}
+
+/** 视口矩形 → 文档矩形（框选时页面没有被滚动）。 */
+export function toDocumentRect(rect: Rect): Rect {
+  return {
+    ...rect,
+    y: Math.round(rect.y + window.scrollY),
+    x: Math.round(rect.x + window.scrollX),
+  };
+}
+
+export interface CaptureSession {
+  cancel: () => void;
+  promise: Promise<void>;
+}
+
+/**
+ * 长截图主循环：程序自己滚，用户只看到进度。
+ * 每帧先藏掉覆盖层、等两帧绘制，再让 background 调 captureVisibleTab。
+ */
+export function startCapture(payload: PageStartCapturePayload, overlay: Overlay): CaptureSession {
+  let cancelled = false;
+  const session: CaptureSession = {
+    cancel: () => {
+      cancelled = true;
+    },
+    promise: Promise.resolve(),
+  };
+
+  session.promise = (async () => {
+    const initialScrollX = window.scrollX;
+    const initialScrollY = window.scrollY;
+    const m = measure();
+    const startY = payload.rect
+      ? clamp(payload.rect.y, 0, Math.max(0, m.docHeight - m.viewportHeight))
+      : 0;
+    // 框选长图：从框顶滚到页面底部，横向裁到框宽（design.md S02 / S05）
+    const crop: Rect | null = payload.rect
+      ? {
+          x: payload.rect.x,
+          y: startY,
+          width: Math.min(payload.rect.width, m.viewportWidth),
+          height: Math.max(1, m.docHeight - startY),
+        }
+      : null;
+
+    const plan = buildScrollPlan({
+      docHeight: m.docHeight,
+      viewportHeight: m.viewportHeight,
+      overlapPx: payload.overlapPx,
+      startY,
+    });
+    const frames: FrameMeta[] = [];
+    const restoreSticky = payload.sticky === "hide" ? hideSticky() : () => {};
+    const blockKeys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelled = true;
+        return;
+      }
+      // 采集期间不让键盘滚页面或触发网页快捷键
+      if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", blockKeys, true);
+
+    try {
+      for (let i = 0; i < plan.positions.length; i += 1) {
+        if (cancelled) break;
+        const target = plan.positions[i]!;
+        window.scrollTo(0, target);
+        await waitForStable(payload.settleMs);
+
+        const docY = window.scrollY;
+        const meta: FrameMeta = {
+          docY,
+          viewportHeight: m.viewportHeight,
+          width: Math.round(m.viewportWidth * m.dpr),
+          height: Math.round(m.viewportHeight * m.dpr),
+          dpr: m.dpr,
+        };
+        const progress: CaptureProgressPayload = {
+          done: i + 1,
+          total: plan.positions.length,
+          width: crop ? Math.round(crop.width * m.dpr) : meta.width,
+          height: crop ? Math.round(crop.height * m.dpr) : Math.round(m.docHeight * m.dpr),
+        };
+        overlay.showCapture(progress);
+        await send(MSG.BG_CAPTURE_PROGRESS, progress);
+
+        overlay.hideForCapture();
+        await overlay.nextPaint(2);
+        const reply = await send<FrameMeta, { ok: boolean }>(MSG.BG_GRAB_FRAME, meta);
+        overlay.restoreVisibility();
+        if (isErrorReply(reply) || !reply || !reply.ok) continue;
+        frames.push(meta);
+      }
+
+      const done: CaptureDonePayload = {
+        frames,
+        gaps: [],
+        cancelled,
+        title: payload.title,
+        region: crop,
+      };
+      await send(MSG.BG_CAPTURE_DONE, done);
+    } finally {
+      window.removeEventListener("keydown", blockKeys, true);
+      restoreSticky();
+      window.scrollTo(initialScrollX, initialScrollY);
+      overlay.destroy();
+    }
+  })();
+
+  return session;
+}

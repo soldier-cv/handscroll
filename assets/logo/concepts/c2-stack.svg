@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 叠 v2</title>
+  <path fill="#221F18" id="back" d="
+    M100 28 H176 A22 22 0 0 1 198 50 V168 H184 V56 A6 6 0 0 0 178 50 H100 A6 6 0 0 1 100 28 Z
+  "/>
+  <path fill="#221F18" d="
+    M78 92 H144 A20 20 0 0 1 164 112 V190 A20 20 0 0 1 144 210 H78 A20 20 0 0 1 58 190 V112 A20 20 0 0 1 78 92 Z
+  "/>
+</svg>

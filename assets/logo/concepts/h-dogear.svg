@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 折角</title>
+  <path fill="#221F18" d="
+    M70 44 H146 L212 110 V186 A26 26 0 0 1 186 212 H70 A26 26 0 0 1 44 186 V70 A26 26 0 0 1 70 44 Z
+  "/>
+  <path fill="#221F18" d="
+    M154 62 A8 8 0 0 1 162 54 H190 L198 62 V98 A8 8 0 0 1 190 106 H162 A8 8 0 0 1 154 98 Z
+  "/>
+</svg>

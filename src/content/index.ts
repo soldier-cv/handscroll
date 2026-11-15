@@ -1,0 +1,112 @@
+import { MSG, onMessages, send } from "../shared/messages";
+import type {
+  HudPayload,
+  PageSelectRegionPayload,
+  PageStartCapturePayload,
+} from "../shared/messages";
+import type { Rect } from "../shared/types";
+import { Overlay } from "./overlay";
+import { startCapture, toDocumentRect, type CaptureSession } from "./session";
+
+declare global {
+  interface Window {
+    __handscrollReady?: boolean;
+  }
+}
+
+/** 由 background 按需注入；重复注入直接复用现有实例，不叠加监听器。 */
+export function bootstrapInjected(): void {
+  if (window.__handscrollReady) return;
+  window.__handscrollReady = true;
+
+  const overlay = new Overlay();
+  let session: CaptureSession | null = null;
+  let hudInterval: number | null = null;
+  let accumulatedMs = 0;
+  let runningSince = 0;
+  let hudState: HudPayload["state"] = "running";
+  let hudNote = "";
+
+  const elapsed = (): number =>
+    accumulatedMs +
+    (hudState === "running" && runningSince > 0 ? performance.now() - runningSince : 0);
+
+  const renderHud = () => {
+    overlay.showHud({
+      kind: "record",
+      state: hudState,
+      elapsedMs: Math.floor(elapsed()),
+      note: hudNote,
+    });
+  };
+
+  const clearHud = () => {
+    if (hudInterval !== null) window.clearInterval(hudInterval);
+    hudInterval = null;
+    overlay.hideAll();
+  };
+
+  overlay.mount({
+    onCancel: () => {
+      session?.cancel();
+      void send(MSG.UI_DISCARD);
+    },
+    onStop: () => void send(MSG.UI_STOP),
+    onPause: () => void send(MSG.UI_PAUSE),
+    onResume: () => void send(MSG.UI_RESUME),
+    onDiscard: () => void send(MSG.UI_DISCARD),
+  });
+
+  onMessages(["page:"], async (msg) => {
+    switch (msg.type) {
+      case MSG.PAGE_SELECT_REGION: {
+        const payload = msg.payload as PageSelectRegionPayload;
+        hudNote = payload.mode === "record" ? "框选录制" : "框选长截图";
+        const selected = await overlay.selectRegion();
+        // 长截图的框要转成文档坐标（后面会滚动）；框选录制录的是当前视口，保持视口坐标
+        const rect: Rect | null =
+          selected && payload.mode === "capture" ? toDocumentRect(selected) : selected;
+        return { rect, dpr: window.devicePixelRatio || 1 };
+      }
+      case MSG.PAGE_START_CAPTURE: {
+        const payload = msg.payload as PageStartCapturePayload;
+        session = startCapture(payload, overlay);
+        void session.promise.finally(() => {
+          session = null;
+        });
+        return { started: true };
+      }
+      case MSG.PAGE_CANCEL: {
+        session?.cancel();
+        clearHud();
+        return { ok: true };
+      }
+      case MSG.PAGE_HUD: {
+        const payload = msg.payload as HudPayload;
+        hudNote = payload.note ?? hudNote;
+        if (payload.state === "done" || payload.state === "error") {
+          accumulatedMs = payload.elapsedMs ?? elapsed();
+          hudState = payload.state;
+          clearHud();
+          overlay.destroy();
+          window.__handscrollReady = false;
+          return { ok: true };
+        }
+        if (payload.state === "paused") {
+          accumulatedMs = elapsed();
+          runningSince = 0;
+          hudState = "paused";
+        } else {
+          runningSince = performance.now();
+          hudState = "running";
+        }
+        renderHud();
+        if (hudInterval !== null) window.clearInterval(hudInterval);
+        hudInterval = window.setInterval(renderHud, 500);
+        return { ok: true };
+      }
+      default:
+        return null;
+    }
+  });
+}

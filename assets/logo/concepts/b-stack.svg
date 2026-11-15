@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 叠</title>
+  <path fill="#221F18" fill-rule="evenodd" d="
+    M96 32 H176 A20 20 0 0 1 196 52 V164 H182 V56 A4 4 0 0 0 178 52 H96 Z
+  "/>
+  <path fill="#221F18" d="
+    M80 96 H148 A20 20 0 0 1 168 116 V188 A20 20 0 0 1 148 208 H80 A20 20 0 0 1 60 188 V116 A20 20 0 0 1 80 96 Z
+  "/>
+</svg>

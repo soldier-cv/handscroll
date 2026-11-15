@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" />
+    <title>长卷</title>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="brand">
+        <img src="/icons/icon32.png" alt="" />
+        <span class="brand-name">长卷</span>
+        <span class="version">1.0</span>
+        <span class="spacer"></span>
+        <button class="text-btn" id="settings" type="button">设置</button>
+      </header>
+
+      <div class="segmented" id="scope" role="tablist" aria-label="范围">
+        <button type="button" data-mode="full" class="on" aria-pressed="true">整页</button>
+        <button type="button" data-mode="region" aria-pressed="false">框选</button>
+      </div>
+      <p class="hint" id="scopeHint" hidden>点任一动作后，在页面上拖一个框</p>
+
+      <section id="idleView">
+        <div style="display: flex; flex-direction: column; gap: 7px">
+          <button class="action primary" id="doCapture" type="button">
+            <span class="glyph">C</span>
+            <span class="body">
+              <span class="title" id="captureTitle">长截图</span>
+              <span class="desc" id="captureDesc">自动滚到底，拼成一张</span>
+            </span>
+            <kbd id="captureKey">Alt+Shift+S</kbd>
+          </button>
+          <button class="action secondary" id="doRecord" type="button">
+            <span class="glyph">R</span>
+            <span class="body">
+              <span class="title" id="recordTitle">录制</span>
+              <span class="desc" id="recordDesc">本标签页 · 含声音</span>
+            </span>
+            <kbd id="recordKey">Alt+Shift+R</kbd>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+        <div class="list-head">
+          <span id="recentLabel">最近 0</span>
+          <button class="text-btn" id="seeAll" type="button">全部</button>
+        </div>
+        <div id="recent"></div>
+      </section>
+
+      <section id="recordView" class="status-card" hidden>
+        <div class="status-head">
+          <span class="rec-dot" id="recDot"></span>
+          <span id="recordState">录制中</span>
+          <span class="time" id="recordTime">00:00</span>
+        </div>
+        <div class="status-note" id="recordNote">切到别的标签或最小化窗口都不会中断</div>
+        <div class="row-actions">
+          <button class="btn" id="pauseBtn" type="button">暂停</button>
+          <button class="btn solid" id="stopBtn" type="button">停止并保存</button>
+        </div>
+        <div class="row-actions">
+          <button class="text-btn" id="discardBtn" type="button">丢弃这段录制</button>
+          <span class="mono" id="recordSize" style="margin-left: auto; color: var(--ink-3)"></span>
+        </div>
+      </section>
+
+      <p class="warn" id="shortcutWarn" hidden></p>
+
+      <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
