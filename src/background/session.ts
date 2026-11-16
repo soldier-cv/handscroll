@@ -1,6 +1,12 @@
 import { MSG, send } from "../shared/messages";
 import type { CaptureProgressPayload, SessionState, StatusPayload } from "../shared/messages";
-import type { FrameMeta } from "../shared/types";
+import type { FrameMeta, RecordSource } from "../shared/types";
+
+/** 框选阶段记住「框完之后要做什么」，供 bg:regionResult 回来时接续。 */
+export interface PendingAction {
+  kind: "capture" | "record";
+  source?: RecordSource;
+}
 
 /** 一个浏览器同时只有一次采集 / 录制；这是全扩展唯一的会话状态。 */
 export interface BackgroundSession {
@@ -16,6 +22,8 @@ export interface BackgroundSession {
   overlapPx: number;
   lastGrabAt: number;
   lastError: string | null;
+  /** 框选进行中时的待办动作；框选结束（成功或取消）后清空。 */
+  pending: PendingAction | null;
 }
 
 export const session: BackgroundSession = {
@@ -30,6 +38,7 @@ export const session: BackgroundSession = {
   overlapPx: 80,
   lastGrabAt: 0,
   lastError: null,
+  pending: null,
 };
 
 export function resetSession(): void {
@@ -43,18 +52,7 @@ export function resetSession(): void {
   session.framesMeta = [];
   session.lastGrabAt = 0;
   session.lastError = null;
-}
-
-export async function shortcutStatus(): Promise<StatusPayload["shortcuts"]> {
-  let commands: chrome.commands.Command[] = [];
-  try {
-    commands = await chrome.commands.getAll();
-  } catch {
-    commands = [];
-  }
-  const capture = commands.find((command) => command.name === "capture-full")?.shortcut ?? "";
-  const record = commands.find((command) => command.name === "record-tab")?.shortcut ?? "";
-  return { capture, record, conflict: capture === "" || record === "" };
+  session.pending = null;
 }
 
 export async function status(): Promise<StatusPayload> {
@@ -67,7 +65,6 @@ export async function status(): Promise<StatusPayload> {
     elapsedMs: elapsed,
     progress: session.progress,
     itemId: session.itemId,
-    shortcuts: await shortcutStatus(),
   };
 }
 

@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.0.0-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.1.0-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.0.0-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.0.0-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.1.0-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 以后若有内网分发地址，把本地路径换成 `iwr <地址> -OutFile "$env:TEMP\hs.zip"` 再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -52,9 +52,8 @@ Expand-Archive .output\handscroll-1.0.0-chrome.zip -DestinationPath "$env:LOCALA
 
 **日常使用**
 
-- 点工具栏图标 → 选「整页 / 框选」→ 点「长截图」或「录制」；框选时会在页面上拖一个框
-- 快捷键 `Alt+Shift+S`（整页长截图）/ `Alt+Shift+R`（录制标签页），被系统占用时去 `chrome://extensions/shortcuts` 改
-- 采集 / 录制时页面上有 HUD 显示进度、计时、暂停、停止、丢弃；`Esc` 取消采集并保留已抓的屏
+- 点工具栏图标 → 选「整页 / 框选」→ 点「长截图」或「录制」；框选时弹窗会先关闭，然后在页面上拖一个框
+- 采集 / 录制时页面上有 HUD 显示进度、计时、暂停、停止、丢弃；`Esc` 取消采集并保留已抓的屏；录制中页面照常可以点击和滚动
 - 完成后自动打开结果页：长图可预览 / 裁剪 / 复制 / 下载，录像可播放 / 下载；「全部」看历史，7 天后自动清理
 - 升级：设置页 →「更新」→「立即检查」，有新版本就复制命令到 PowerShell 执行，再点「重载扩展」。安装与升级说明见 `http://100.64.0.88:8088/res/handscroll/INSTALL.md`
 
@@ -112,7 +111,7 @@ handscroll/
     capture/               geometry（纯函数）/ stitch（canvas 拼接）
     recorder/              audio-plan.ts（3 源 × 4 档音频决策，纯函数）
     offscreen/             MediaRecorder、屏幕 / 标签页 / 框选裁切
-    ui/                    tokens.css / app.css（C · 素墨一印）
+    ui/                    tokens.css / app.css（iOS 风格）
   tests/                   6 个测试文件（几何 / 设置 / db / 音频 / 版本 / 后台更新）
   tools/ci/                publish.py 等脚本 + INSTALL.md（内网分发端点）
   assets/logo/             标志母版、生成器、过程稿
@@ -136,7 +135,7 @@ handscroll/
 
 ```bash
 npm run zip
-python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.0.0-chrome.zip \
+python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.1.0-chrome.zip \
   --notes-file CHANGELOG.md --install-file tools/ci/INSTALL.md
 ```
 
@@ -163,7 +162,7 @@ python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.0.0-ch
 
 各场景该用哪一组取值、默认值为什么这样定，见 [`docs/scenarios.md`](docs/scenarios.md)。录制 HUD 会显示本次实际生效的来源 / 帧率 / 清晰度 / 音频档位；要了声音却没拿到音轨时当场说明，不静默产出无声视频。
 
-快捷键在 `chrome://extensions/shortcuts` 里改；被系统占用时设置页会显示「去修改」，不会静默失效。
+v1.1 起**不再占用全局快捷键**（`chrome.commands` 已移除），统一从工具栏图标进入；界面为 iOS 风格（系统蓝、分组圆角卡片），结果页铺满标签页并支持缩放 / 拖拽 / 裁剪。
 
 ### 权限
 

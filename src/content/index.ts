@@ -3,6 +3,7 @@ import type {
   HudPayload,
   PageSelectRegionPayload,
   PageStartCapturePayload,
+  RegionResultPayload,
 } from "../shared/messages";
 import type { Rect } from "../shared/types";
 import { Overlay } from "./overlay";
@@ -14,7 +15,12 @@ declare global {
   }
 }
 
-/** 由 background 按需注入；重复注入直接复用现有实例，不叠加监听器。 */
+/**
+ * 由 background 按需注入。
+ *
+ * 重复注入直接复用现有实例，不叠加监听器。覆盖层常驻复用（不 destroy），
+ * 否则一次采集结束后它就被销毁，下一次框选 / 采集会拿到空引用而失败。
+ */
 export function bootstrapInjected(): void {
   if (window.__handscrollReady) return;
   window.__handscrollReady = true;
@@ -59,6 +65,8 @@ export function bootstrapInjected(): void {
 
   onMessages(["page:"], async (msg) => {
     switch (msg.type) {
+      case MSG.PAGE_PING:
+        return { ok: true };
       case MSG.PAGE_SELECT_REGION: {
         const payload = msg.payload as PageSelectRegionPayload;
         hudNote = payload.mode === "record" ? "框选录制" : "框选长截图";
@@ -66,7 +74,14 @@ export function bootstrapInjected(): void {
         // 长截图的框要转成文档坐标（后面会滚动）；框选录制录的是当前视口，保持视口坐标
         const rect: Rect | null =
           selected && payload.mode === "capture" ? toDocumentRect(selected) : selected;
-        return { rect, dpr: window.devicePixelRatio || 1 };
+        const result: RegionResultPayload = {
+          mode: payload.mode,
+          rect,
+          dpr: window.devicePixelRatio || 1,
+        };
+        // 用独立消息把结果送回 background，别把 sendResponse 挂在整个拖拽过程上
+        void send(MSG.BG_REGION_RESULT, result);
+        return { ok: true };
       }
       case MSG.PAGE_START_CAPTURE: {
         const payload = msg.payload as PageStartCapturePayload;
@@ -88,8 +103,6 @@ export function bootstrapInjected(): void {
           accumulatedMs = payload.elapsedMs ?? elapsed();
           hudState = payload.state;
           clearHud();
-          overlay.destroy();
-          window.__handscrollReady = false;
           return { ok: true };
         }
         if (payload.state === "paused") {

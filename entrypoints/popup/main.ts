@@ -66,14 +66,6 @@ function renderStatus(next: StatusPayload): void {
   const recording = next.state === "recording" || next.state === "paused";
   $("idleView").hidden = recording;
   $("recordView").hidden = !recording;
-  $("shortcutWarn").hidden = !next.shortcuts.conflict;
-  if (next.shortcuts.conflict) {
-    $("shortcutWarn").textContent = "快捷键被系统占用了。点这里去修改，或者直接用下面的按钮。";
-    $("shortcutWarn").style.cursor = "pointer";
-    $("shortcutWarn").onclick = () => void send(MSG.UI_SHORTCUTS);
-  }
-  $("captureKey").textContent = next.shortcuts.capture || "Alt+Shift+S";
-  $("recordKey").textContent = next.shortcuts.record || "Alt+Shift+R";
   if (!recording) return;
 
   $("recordState").textContent = next.state === "paused" ? "已暂停" : "录制中";
@@ -94,7 +86,14 @@ function renderStatus(next: StatusPayload): void {
   if (next.state === "recording") timer = window.setInterval(tick, 500);
 }
 
+function showNotice(message: string): void {
+  const notice = $("notice");
+  notice.hidden = false;
+  notice.textContent = message;
+}
+
 async function start(action: "capture" | "record"): Promise<void> {
+  // 框选时后台只负责进入选择态并立刻返回，弹窗马上关闭，用户直接在页面上拖框。
   const reply =
     action === "capture"
       ? await send<{ mode: "full" | "region" }, { started: boolean; reason?: string }>(
@@ -107,10 +106,7 @@ async function start(action: "capture" | "record"): Promise<void> {
           source: mode === "region" ? "region" : (await loadSettings()).recordSource,
         });
   if (!reply?.started) {
-    $("shortcutWarn").hidden = false;
-    $("shortcutWarn").textContent = reply?.reason ?? "没有开始，请再试一次";
-    $("shortcutWarn").onclick = null;
-    $("shortcutWarn").style.cursor = "default";
+    showNotice(reply?.reason ?? "没有开始，请再试一次");
     return;
   }
   window.close();
@@ -146,8 +142,4 @@ async function init(): Promise<void> {
   await refreshRecent();
 }
 
-void init().catch((error) => {
-  const warn = $("shortcutWarn");
-  warn.hidden = false;
-  warn.textContent = `初始化没完成：${String(error)}`;
-});
+void init().catch((error) => showNotice(`初始化没完成：${String(error)}`));

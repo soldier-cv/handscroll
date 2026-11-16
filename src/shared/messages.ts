@@ -36,7 +36,6 @@ export const MSG = {
   UI_OPEN_OPTIONS: "ui:openOptions",
   UI_OPEN_RESULT: "ui:openResult",
   UI_DELETE: "ui:delete",
-  UI_SHORTCUTS: "ui:shortcuts",
   UI_CHECK_UPDATE: "ui:checkUpdate",
   UI_UPDATE_STATUS: "ui:updateStatus",
 
@@ -47,6 +46,7 @@ export const MSG = {
   BG_RECORD_DONE: "bg:recordDone",
   BG_RECORD_ERROR: "bg:recordError",
 
+  PAGE_PING: "page:ping",
   PAGE_SELECT_REGION: "page:selectRegion",
   PAGE_START_CAPTURE: "page:startCapture",
   PAGE_CANCEL: "page:cancel",
@@ -77,6 +77,15 @@ export interface UiRecordPayload {
 }
 export interface PageSelectRegionPayload {
   mode: "capture" | "record";
+}
+/**
+ * 框选结果由页内脚本主动回传给 background。
+ * 长截图的 rect 已是文档坐标（框选时页面未滚动）；框选录制保持视口坐标。
+ */
+export interface RegionResultPayload {
+  mode: "capture" | "record";
+  rect: Rect | null;
+  dpr: number;
 }
 export interface PageStartCapturePayload {
   rect: Rect | null;
@@ -152,7 +161,6 @@ export interface StatusPayload {
   elapsedMs: number;
   progress: CaptureProgressPayload | null;
   itemId: string | null;
-  shortcuts: { capture: string; record: string; conflict: boolean };
 }
 
 export function isEnvelope(value: unknown): value is Envelope {

@@ -4,16 +4,25 @@ import type {
   CaptureProgressPayload,
   RecordDonePayload,
   RecordErrorPayload,
+  RegionResultPayload,
   UiCapturePayload,
   UiRecordPayload,
 } from "../shared/messages";
 import type { FrameMeta } from "../shared/types";
 import { deleteItem, listItems, pruneItems } from "../shared/db";
 import { loadSettings } from "../shared/settings";
-import { startCapture, grabFrame, updateProgress, finishCapture, cancelCapture } from "./capture";
+import {
+  startCapture,
+  beginCapture,
+  grabFrame,
+  updateProgress,
+  finishCapture,
+  cancelCapture,
+} from "./capture";
 import { checkForUpdate, updateStatus } from "./update";
 import {
   startRecord,
+  beginRecord,
   stopRecord,
   pauseRecord,
   resumeRecord,
@@ -70,9 +79,6 @@ export function bootstrapBackground(): void {
         if (id) await deleteItem(id);
         return { ok: true };
       }
-      case MSG.UI_SHORTCUTS:
-        await chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
-        return { ok: true };
       case MSG.UI_CHECK_UPDATE: {
         const force = Boolean((msg.payload as { force?: boolean } | undefined)?.force);
         return checkForUpdate(force);
@@ -86,6 +92,8 @@ export function bootstrapBackground(): void {
         return { ok: true };
       case MSG.BG_CAPTURE_DONE:
         return finishCapture(msg.payload as CaptureDonePayload);
+      case MSG.BG_REGION_RESULT:
+        return continueAfterRegion(msg.payload as RegionResultPayload);
       case MSG.BG_RECORD_DONE:
         await finishRecord(msg.payload as RecordDonePayload);
         return { ok: true };
@@ -95,14 +103,6 @@ export function bootstrapBackground(): void {
       default:
         return null;
     }
-  });
-
-  // 快捷键不占全局：commands 只在扩展里注册，冲突时由 UI 引导去改
-  chrome.commands.onCommand.addListener((command) => {
-    void (async () => {
-      if (command === "capture-full") await startCapture("full");
-      else if (command === "record-tab") await startRecord("tab");
-    })();
   });
 
   chrome.runtime.onInstalled.addListener(() => {
@@ -126,9 +126,34 @@ export function bootstrapBackground(): void {
     if (session.tabId !== tabId) return;
     void (async () => {
       if (session.state === "recording" || session.state === "paused") await stopRecord();
-      else if (session.state === "capturing") await cancelCapture();
+      else if (session.state === "capturing" || session.state === "selecting")
+        await cancelCapture();
       resetSession();
       await broadcast();
     })();
   });
+}
+
+/**
+ * 页内脚本拖完框（或取消）后回传结果，这里接续真正的采集 / 录制。
+ * 框选是唯一的跨「用户操作」环节，所以用独立消息而不是长连接请求/响应。
+ */
+async function continueAfterRegion(payload: RegionResultPayload): Promise<{ ok: boolean }> {
+  const pending = session.pending;
+  const tabId = session.tabId;
+  if (!pending || tabId === null || session.state !== "selecting") {
+    return { ok: false };
+  }
+  session.pending = null;
+  if (!payload.rect) {
+    resetSession();
+    await broadcast();
+    return { ok: true };
+  }
+  if (pending.kind === "capture") {
+    await beginCapture(tabId, payload.rect);
+  } else {
+    await beginRecord(tabId, pending.source ?? "tab", payload.rect, payload.dpr || 1);
+  }
+  return { ok: true };
 }

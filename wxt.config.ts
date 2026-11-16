@@ -17,7 +17,7 @@ export default defineConfig({
     name: "长卷 · handscroll",
     short_name: "长卷",
     description: "整页长截图、框选长截图与本地录制。所有内容只在你的浏览器里处理，不上传。",
-    version: "1.0.0",
+    version: "1.1.0",
     minimum_chrome_version: "116",
     permissions: [
       "activeTab",
@@ -41,16 +41,6 @@ export default defineConfig({
       default_icon: {
         "16": "icons/icon16.png",
         "32": "icons/icon32.png",
-      },
-    },
-    commands: {
-      "capture-full": {
-        suggested_key: { default: "Alt+Shift+S" },
-        description: "整页长截图",
-      },
-      "record-tab": {
-        suggested_key: { default: "Alt+Shift+R" },
-        description: "录制当前标签页",
       },
     },
   },

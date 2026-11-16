@@ -8,113 +8,119 @@
   </head>
   <body>
     <div class="options">
-      <h1>设置</h1>
-      <p class="hint">点选即生效，没有保存按钮。设置只存在这台机器上。</p>
+      <header class="page-head">
+        <h1>设置</h1>
+        <p class="hint">点选即生效，没有保存按钮。设置只存在这台机器上。</p>
+      </header>
 
-      <section class="opt-group">
+      <section class="opt-section">
         <h2>长截图</h2>
-        <div class="opt-row">
-          <span class="label">预设<span class="sub">程序自己滚，不用调速度</span></span>
-          <span class="opt-choices" data-key="preset">
-            <button type="button" data-value="stable">稳定优先</button>
-            <button type="button" data-value="balanced">均衡</button>
-            <button type="button" data-value="fast">快速</button>
-          </span>
-        </div>
-        <div class="opt-row">
-          <span class="label">重叠带<span class="sub">越大越稳，越慢</span></span>
-          <span class="mono" id="overlapValue">80 px</span>
-        </div>
-        <div class="opt-row">
-          <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>
-          <span class="opt-choices" data-key="sticky">
-            <button type="button" data-value="hide">隐藏</button>
-            <button type="button" data-value="keep">保留</button>
-          </span>
-        </div>
-        <div class="opt-row">
-          <span class="label">超高页<span class="sub">超过单张上限时</span></span>
-          <span class="opt-choices" data-key="overflow">
-            <button type="button" data-value="split">自动分段</button>
-            <button type="button" data-value="clip">截到上限</button>
-          </span>
+        <div class="opt-group">
+          <div class="opt-row">
+            <span class="label">预设<span class="sub">程序自己滚，不用调速度</span></span>
+            <span class="opt-choices" data-key="preset">
+              <button type="button" data-value="stable">稳定优先</button>
+              <button type="button" data-value="balanced">均衡</button>
+              <button type="button" data-value="fast">快速</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">重叠带<span class="sub">越大越稳，越慢</span></span>
+            <span class="mono" id="overlapValue">80 px</span>
+          </div>
+          <div class="opt-row">
+            <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>
+            <span class="opt-choices" data-key="sticky">
+              <button type="button" data-value="hide">隐藏</button>
+              <button type="button" data-value="keep">保留</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">超高页<span class="sub">超过单张上限时</span></span>
+            <span class="opt-choices" data-key="overflow">
+              <button type="button" data-value="split">自动分段</button>
+              <button type="button" data-value="clip">截到上限</button>
+            </span>
+          </div>
         </div>
       </section>
 
-      <section class="opt-group">
+      <section class="opt-section">
         <h2>录制</h2>
-        <div class="opt-row">
-          <span class="label">默认来源<span class="sub">屏幕录制会弹出系统选择器</span></span>
-          <span class="opt-choices" data-key="recordSource">
-            <button type="button" data-value="tab">标签页</button>
-            <button type="button" data-value="screen">屏幕</button>
-            <button type="button" data-value="region">框选</button>
-          </span>
-        </div>
-        <div class="opt-row">
-          <span class="label">音频<span class="sub">屏幕源下「页面声音」= 系统 / 共享标签页音频</span></span>
-          <span class="opt-choices" data-key="audio">
-            <button type="button" data-value="off">关</button>
-            <button type="button" data-value="tab">页面声音</button>
-            <button type="button" data-value="mic">麦克风</button>
-            <button type="button" data-value="mix">混音</button>
-          </span>
-        </div>
-        <div class="opt-row">
-          <span class="label">清晰度<span class="sub">只改码率：2 / 4 / 8 Mbps，分辨率由画面决定</span></span>
-          <span class="opt-choices" data-key="quality">
-            <button type="button" data-value="compact">省空间</button>
-            <button type="button" data-value="balanced">均衡</button>
-            <button type="button" data-value="sharp">清晰</button>
-          </span>
-        </div>
-        <div class="opt-row">
-          <span class="label">帧率<span class="sub">标签页源跟随页面，屏幕源与框选按此值</span></span>
-          <span class="opt-choices" data-key="frameRate">
-            <button type="button" data-value="30">30fps</button>
-            <button type="button" data-value="60">60fps</button>
-          </span>
+        <div class="opt-group">
+          <div class="opt-row">
+            <span class="label">默认来源<span class="sub">屏幕录制会弹出系统选择器</span></span>
+            <span class="opt-choices" data-key="recordSource">
+              <button type="button" data-value="tab">标签页</button>
+              <button type="button" data-value="screen">屏幕</button>
+              <button type="button" data-value="region">框选</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">音频<span class="sub">屏幕源下「页面声音」= 系统 / 共享标签页音频</span></span>
+            <span class="opt-choices" data-key="audio">
+              <button type="button" data-value="off">关</button>
+              <button type="button" data-value="tab">页面声音</button>
+              <button type="button" data-value="mic">麦克风</button>
+              <button type="button" data-value="mix">混音</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">清晰度<span class="sub">只改码率：2 / 4 / 8 Mbps，分辨率由画面决定</span></span>
+            <span class="opt-choices" data-key="quality">
+              <button type="button" data-value="compact">省空间</button>
+              <button type="button" data-value="balanced">均衡</button>
+              <button type="button" data-value="sharp">清晰</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">帧率<span class="sub">标签页源跟随页面，屏幕源与框选按此值</span></span>
+            <span class="opt-choices" data-key="frameRate">
+              <button type="button" data-value="30">30fps</button>
+              <button type="button" data-value="60">60fps</button>
+            </span>
+          </div>
         </div>
       </section>
 
-      <section class="opt-group">
+      <section class="opt-section">
         <h2>通用</h2>
-        <div class="opt-row">
-          <span class="label">快捷键<span class="sub" id="shortcutDetail">Alt+Shift+S / Alt+Shift+R</span></span>
-          <button class="btn" id="editShortcuts" type="button">去修改</button>
-        </div>
-        <div class="opt-row">
-          <span class="label">自动清理<span class="sub">结果只存本机，到期自动删</span></span>
-          <span class="opt-choices" data-key="retentionDays">
-            <button type="button" data-value="0">不清理</button>
-            <button type="button" data-value="7">7 天</button>
-            <button type="button" data-value="30">30 天</button>
-          </span>
+        <div class="opt-group">
+          <div class="opt-row">
+            <span class="label">自动清理<span class="sub">结果只存本机，到期自动删</span></span>
+            <span class="opt-choices" data-key="retentionDays">
+              <button type="button" data-value="0">不清理</button>
+              <button type="button" data-value="7">7 天</button>
+              <button type="button" data-value="30">30 天</button>
+            </span>
+          </div>
         </div>
       </section>
 
-      <section class="opt-group">
+      <section class="opt-section">
         <h2>更新</h2>
-        <div class="opt-row">
-          <span class="label">当前版本<span class="sub" id="updateStatus">未检查</span></span>
-          <button class="btn" id="checkUpdate" type="button">立即检查</button>
-        </div>
-        <div class="opt-row" id="updateCommandRow" hidden>
-          <span class="label">更新命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
-        </div>
-        <div class="opt-row" id="updateCommandBox" hidden>
-          <code class="command" id="updateCommand"></code>
-        </div>
-        <div class="opt-row" id="updateActions" hidden>
-          <span class="opt-actions">
-            <button class="btn" id="copyUpdate" type="button">复制更新命令</button>
-            <button class="btn" id="openGuide" type="button">安装说明</button>
-            <button class="btn solid" id="reloadExtension" type="button">重载扩展</button>
-          </span>
+        <div class="opt-group">
+          <div class="opt-row">
+            <span class="label">当前版本<span class="sub" id="updateStatus">未检查</span></span>
+            <button class="btn" id="checkUpdate" type="button">立即检查</button>
+          </div>
+          <div class="opt-row" id="updateCommandRow" hidden>
+            <span class="label">更新命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
+          </div>
+          <div class="opt-row" id="updateCommandBox" hidden>
+            <code class="command" id="updateCommand"></code>
+          </div>
+          <div class="opt-row" id="updateActions" hidden>
+            <span class="opt-actions">
+              <button class="btn" id="copyUpdate" type="button">复制更新命令</button>
+              <button class="btn" id="openGuide" type="button">安装说明</button>
+              <button class="btn solid" id="reloadExtension" type="button">重载扩展</button>
+            </span>
+          </div>
         </div>
       </section>
 
-      <p class="warn" id="conflict" hidden>快捷键被系统占用了，点「去修改」在浏览器里重新指定。</p>
+      <p class="warn" id="notice" hidden></p>
       <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
     </div>
     <script type="module" src="./main.ts"></script>

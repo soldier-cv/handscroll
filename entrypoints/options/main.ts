@@ -1,6 +1,5 @@
 import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
-import type { StatusPayload } from "../../src/shared/messages";
 import { loadSettings, saveSettings } from "../../src/shared/settings";
 import { PRESETS, type Settings } from "../../src/shared/types";
 import {
@@ -23,14 +22,6 @@ function render(settings: Settings): void {
     }
   }
   $("overlapValue").textContent = `${PRESETS[settings.preset].overlapPx} px`;
-}
-
-async function refreshShortcuts(): Promise<void> {
-  const status = await send<undefined, StatusPayload>(MSG.UI_STATUS);
-  if (!status) return;
-  const { capture, record, conflict } = status.shortcuts;
-  $("shortcutDetail").textContent = `${capture || "未设置"} / ${record || "未设置"}`;
-  $("conflict").hidden = !conflict;
 }
 
 const STATE_TEXT: Record<UpdateStatus["state"], string> = {
@@ -112,7 +103,6 @@ async function copyCommand(): Promise<void> {
 
 async function init(): Promise<void> {
   render(await loadSettings());
-  await refreshShortcuts();
   const initial = await send<undefined, UpdateStatus>(MSG.UI_UPDATE_STATUS);
   if (initial) renderUpdate(initial);
 
@@ -126,7 +116,6 @@ async function init(): Promise<void> {
       render(await saveSettings({ [key]: value } as Partial<Settings>));
     });
   }
-  $("editShortcuts").addEventListener("click", () => void send(MSG.UI_SHORTCUTS));
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));
   $("copyUpdate").addEventListener("click", () => void copyCommand());
   $("openGuide").addEventListener("click", () => {
@@ -142,6 +131,6 @@ async function init(): Promise<void> {
 }
 
 void init().catch((error) => {
-  $("conflict").hidden = false;
-  $("conflict").textContent = `设置没能读取：${String(error)}`;
+  $("notice").hidden = false;
+  $("notice").textContent = `设置没能读取：${String(error)}`;
 });

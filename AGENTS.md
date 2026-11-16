@@ -2,7 +2,7 @@
 
 ## 0. 定位
 
-纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `D:\project\agent-repo\handscroll`，分支 `main`，**暂无 git remote**（先自用分发）。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`，标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `D:\project\agent-repo\handscroll`，分支 `main`，远端 `origin`（先自用分发）。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.1 起视觉改 iOS 风格，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
 
 ## 1. 运行环境事实
 
@@ -19,7 +19,7 @@
 
 1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
 2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线 `align-art.js` 全部齐平。
-3. **一个屏只有一个实心墨块**：主按钮 `ink` 反相，其余描边或纯文字；朱砂 `#B0432E` 只给「正在录」，不做文字。token 唯一来源是 `src/ui/tokens.css`。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果）。
+3. **界面走 iOS 风格**：系统蓝 `#007AFF` 作唯一强调色（主按钮、选中态、链接、选区），其余一律白 / 系统灰分组卡片；录制中用它专属的红色圆点；不做彩色徽章、不做渐变。token 唯一来源是 `src/ui/tokens.css`（`--tint` / `--label*` / `--bg` / `--surface`）。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），只有一处实心蓝主按钮、无杂色。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`。
 5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：页内采集闭环集成验证（真滚动、真抓帧消息、真还原）。
 
@@ -34,7 +34,9 @@
 
 - **TypeScript 7 的 npm 包只有原生 `tsc`，不导出编译器 JS API**，所以 `typescript-eslint` 用不了；lint 是 oxlint，别再往回加 ESLint 的 TS 插件。
 - **`[hidden]` 会被组件 CSS 的 `display:flex` 覆盖**，`src/ui/app.css` 里有 `!important` 兜底，删了弹窗会同时显示空闲页和录制页。
-- **快捷键被占用**时 `chrome.commands.getAll()` 返回空串，设置页要显示「去修改」，不要静默。
+- **覆盖层要常驻复用**：`bootstrapInjected` 里 `overlay.destroy()` 不能再在采集结束时调用，否则 `__handscrollReady` 仍为 true、实例却已失效，第二次框选 / 采集会静默失败。结束时只 `overlay.hideAll()`。
+- **录制时 HUD 不能铺满可点区域**：`#handscroll-overlay-host` 默认 `pointer-events:none`，只有框选层 / 采集条 / HUD 胶囊自身 `pointer-events:auto`；滚轮拦截只在采集 / 框选期间生效，否则录制时页面点不动、滚不动。
+- **框选走 `bg:regionResult` 回传**，不要把 `sendResponse` 挂在整段拖拽过程上；后台用 `page:ping` 握手确认注入脚本监听器就绪，避免 `executeScript` 后立刻 `sendMessage` 丢消息（这是「点了没反应」的根因）。
 - **`getDisplayMedia` 在 offscreen document 里需要系统选择器**，失败要回 `bg:recordError` 并说明原因，不能装作成功。
 - 用 WXT 的 `defineBackground` / `defineUnlistedScript` 必须 `export default`，否则构建报 "Default export not found"。
 - **WXT 会从 options 入口自己推导 `options_ui` 并覆盖 `manifest` 里写的值**；本项目在 `wxt.config.ts` 的 `build:manifestGenerated` 钩子里把 `open_in_tab` 设成 `true`。
@@ -46,3 +48,4 @@
 - 2026-11-15：工具链按 npm latest 锁定；因 TS7 无 JS API，lint 选 oxlint。
 - 2026-11-15：录制配置按场景复核（`docs/scenarios.md`）；音频四档、帧率、码率、DPR、HUD 实际配置对齐需求。
 - 2026-11-15：**规则 1 从「不引入任何网络请求」改为「不做云服务」**——禁的是上传用户数据 / 账号 / 同步 / 遥测，放行只读的内网版本查询。按 ZeroOmega 同等方式做本地升级：`/res/handscroll/` 端点 + `optional_host_permissions` 按需授权 + 设置页「更新」分组 + 复制命令 + 重载；未打包扩展不静默自更新。远端 `origin` = `https://github.com/soldier-cv/handscroll.git`。
+- 2026-11-16：**视觉方向从「C · 素墨一印」改为 iOS 风格**（系统蓝唯一强调色、分组圆角卡片、SF 字体栈），规则 3 同步改写；结果页从 520px 窄栏改为铺满标签页 + 可缩放查看器；**移除全局快捷键**（规则 2 之外的用途一并删）；框选消息流重做为 `page:ping` 握手 + `bg:regionResult` 回传，覆盖层改常驻复用，录制时 HUD 不再拦截页面点击 / 滚轮。发版 `v1.1.0`。

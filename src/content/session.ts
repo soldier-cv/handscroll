@@ -170,7 +170,8 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
       window.removeEventListener("keydown", blockKeys, true);
       restoreSticky();
       window.scrollTo(initialScrollX, initialScrollY);
-      overlay.destroy();
+      // 覆盖层常驻复用：只隐藏，不销毁，否则下一次框选 / 采集会拿到失效实例
+      overlay.hideAll();
     }
   })();
 

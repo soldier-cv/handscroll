@@ -10,12 +10,15 @@ export interface OverlayHandlers {
   onDiscard: () => void;
 }
 
-/** 页内覆盖层。Shadow DOM 隔离，结束时不留任何 DOM。 */
+type ActiveLayer = "layer" | "capture" | "hud" | "none";
+
+/** 页内覆盖层。Shadow DOM 隔离，常驻复用（不销毁），结束时只隐藏。 */
 export class Overlay {
   private host: HTMLDivElement | null = null;
   private root: ShadowRoot | null = null;
   private handlers: OverlayHandlers | null = null;
   private hiddenForCapture = false;
+  private active: ActiveLayer = "none";
 
   mount(handlers: OverlayHandlers): void {
     if (this.host) return;
@@ -30,7 +33,6 @@ export class Overlay {
         <div class="hs-tip">拖动框选要截 / 录的区域，<b>Esc</b> 取消</div>
       </div>
       <div class="hs-capture hs-hidden" data-part="capture">
-        <div class="hs-capture-shade"></div>
         <div class="hs-scan"></div>
         <div class="hs-bar">
           <span class="hs-text" data-part="captureText">采集 0 / 0</span>
@@ -76,16 +78,24 @@ export class Overlay {
           break;
       }
     });
-    // 采集 / 录制期间盖住整页，滚轮不会把用户自己的页面滚走
-    root.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
+    // 采集 / 框选期间拦下滚轮，别把页面滚走；录制（HUD）期间必须放行，
+    // 用户要能正常滚动页面。host 默认 pointer-events:none，只有活动层会命中。
+    root.addEventListener(
+      "wheel",
+      (event) => {
+        if (this.active === "capture" || this.active === "layer") event.preventDefault();
+      },
+      { passive: false },
+    );
   }
 
   private part<T extends HTMLElement = HTMLElement>(name: string): T {
     return this.root!.querySelector<T>(`[data-part="${name}"]`)!;
   }
 
-  private showOnly(which: "layer" | "capture" | "hud" | "none"): void {
-    for (const name of ["layer", "capture", "hud"]) {
+  private showOnly(which: ActiveLayer): void {
+    this.active = which;
+    for (const name of ["layer", "capture", "hud"] as const) {
       this.part(name).classList.toggle("hs-hidden", name !== which);
     }
   }
@@ -136,6 +146,7 @@ export class Overlay {
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("keydown", onKey, true);
         layer.removeEventListener("contextmenu", onContext);
+        layer.classList.remove("hs-selecting");
         box.classList.remove("on");
         this.hideAll();
       };
@@ -147,14 +158,18 @@ export class Overlay {
         if (event.button !== 0) return;
         event.preventDefault();
         start = { x: event.clientX, y: event.clientY };
+        current = null;
+        layer.classList.add("hs-selecting");
         box.classList.add("on");
         box.style.left = `${start.x}px`;
         box.style.top = `${start.y}px`;
         box.style.width = "0px";
         box.style.height = "0px";
+        label.textContent = `0 × 0 · DPR${window.devicePixelRatio || 1}`;
       };
       const onMove = (event: PointerEvent) => {
         if (!start) return;
+        event.preventDefault();
         const x = Math.max(0, Math.min(event.clientX, window.innerWidth));
         const y = Math.max(0, Math.min(event.clientY, window.innerHeight));
         current = {
@@ -167,7 +182,7 @@ export class Overlay {
         box.style.top = `${current.y}px`;
         box.style.width = `${current.width}px`;
         box.style.height = `${current.height}px`;
-        label.textContent = `${current.width} × ${current.height} · DPR${window.devicePixelRatio}`;
+        label.textContent = `${current.width} × ${current.height} · DPR${window.devicePixelRatio || 1}`;
       };
       const onUp = () => {
         if (!start || !current) {
@@ -228,5 +243,6 @@ export class Overlay {
     this.root = null;
     this.handlers = null;
     this.hiddenForCapture = false;
+    this.active = "none";
   }
 }

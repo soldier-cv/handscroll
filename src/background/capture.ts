@@ -23,17 +23,34 @@ export async function activeTab(): Promise<chrome.tabs.Tab | null> {
   return tab ?? null;
 }
 
-/** activeTab + scripting 按需注入，安装时不要 <all_urls> 常驻权限。 */
+/**
+ * activeTab + scripting 按需注入，安装时不要 <all_urls> 常驻权限。
+ *
+ * executeScript 返回后，页内脚本的消息监听器不一定已经就绪；紧接着 sendMessage
+ * 可能因为「接收端不存在」直接丢消息（框选点了没反应的根因之一）。这里用 ping/ack
+ * 做一次握手，确认监听器真的活了再往下走。
+ */
 export async function ensureInjected(tabId: number): Promise<boolean> {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ["injected.js"] });
-    return true;
   } catch (error) {
     await fail(`无法在当前页面注入采集脚本：${String(error)}`);
     return false;
   }
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const reply = await sendToTab<undefined, { ok: boolean }>(tabId, MSG.PAGE_PING);
+    if (reply?.ok) return true;
+    await delay(60);
+  }
+  await fail("采集脚本没有响应，请再点一次");
+  return false;
 }
 
+/**
+ * 发起一次采集。框选模式下只负责进入选择态并把「接下来要截长图」记下来，
+ * 真正的采集等 bg:regionResult 回来再走 beginCapture —— 这样弹窗可以立刻关闭，
+ * 用户能马上在页面上拖框，不会被弹窗的生命周期卡住。
+ */
 export async function startCapture(
   mode: "full" | "region",
 ): Promise<{ started: boolean; reason?: string }> {
@@ -47,24 +64,31 @@ export async function startCapture(
   }
   if (!(await ensureInjected(tab.id))) return { started: false, reason: "注入失败" };
 
+  if (mode === "region") {
+    session.state = "selecting";
+    session.tabId = tab.id;
+    session.itemId = null;
+    session.progress = null;
+    session.lastError = null;
+    session.pending = { kind: "capture" };
+    await broadcast();
+    void sendToTab(tab.id, MSG.PAGE_SELECT_REGION, { mode: "capture" });
+    return { started: true };
+  }
+  return beginCapture(tab.id, null);
+}
+
+/** 真正开始滚动采集；rect 为文档坐标（框选时由页内脚本换算），整页时为 null。 */
+export async function beginCapture(
+  tabId: number,
+  rect: Rect | null,
+): Promise<{ started: boolean; reason?: string }> {
   const settings = await loadSettings();
   const { settleMs, overlapPx } = presetConfig(settings);
-  let rect: Rect | null = null;
-
-  if (mode === "region") {
-    const reply = await sendToTab<{ mode: "capture" | "record" }, { rect: Rect | null }>(
-      tab.id,
-      MSG.PAGE_SELECT_REGION,
-      { mode: "capture" },
-    );
-    if (!reply?.rect) {
-      return { started: false, reason: "已取消框选" };
-    }
-    rect = reply.rect;
-  }
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
 
   session.state = "capturing";
-  session.tabId = tab.id;
+  session.tabId = tabId;
   session.itemId = makeId();
   session.startedAt = Date.now();
   session.elapsedMs = 0;
@@ -74,6 +98,7 @@ export async function startCapture(
   session.overlapPx = overlapPx;
   session.lastGrabAt = 0;
   session.lastError = null;
+  session.pending = null;
   await broadcast();
 
   const payload: PageStartCapturePayload = {
@@ -83,9 +108,19 @@ export async function startCapture(
     overlapPx,
     sticky: settings.sticky,
     overflow: settings.overflow,
-    title: tab.title?.trim() || "未命名页面",
+    title: tab?.title?.trim() || "未命名页面",
   };
-  await sendToTab(tab.id, MSG.PAGE_START_CAPTURE, payload);
+  const reply = await sendToTab<PageStartCapturePayload, { started: boolean }>(
+    tabId,
+    MSG.PAGE_START_CAPTURE,
+    payload,
+  );
+  if (!reply?.started) {
+    await fail("采集没能开始，请再试一次");
+    resetSession();
+    await broadcast();
+    return { started: false, reason: "采集没能开始" };
+  }
   return { started: true };
 }
 

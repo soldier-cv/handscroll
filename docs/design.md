@@ -1,7 +1,7 @@
 # 长卷 · 原型设计文档
 
-- 版本：v1.2（2026-11-15）—— §3.1 换成 **C · 素墨一印**；§2 原则、§3.6–3.8、§5 逐屏配色、§6 组件状态色、§12 自检同步改写
-- 视觉方向：**C · 素墨一印**（纸面面板 + 墨面覆盖层；全界面唯一的彩色是录制中的朱砂）
+- 版本：v1.3（2026-11-16）—— **视觉方向改为 iOS 风格**（系统蓝 `#007AFF` 唯一强调色、分组圆角卡片、SF 字体栈）；本文 §3 的「素墨一印」色板为 v1.2 历史规格，实现以 `src/ui/tokens.css` 的 iOS token 为准；同时移除快捷键（原 §13 中 kbd 相关条目作废）
+- 视觉方向：**iOS 风格**（v1.3 起）
 - 配套：[`requirements.md`](requirements.md)（需求基线 v0.4）、[`interaction.md`](interaction.md)（交互与默认值）、[`identity.md`](identity.md)（标志与用色）、[`architecture.md`](architecture.md)（实现结构）
 - 读者：执行 UI 的设计 Agent。**不需要读代码**，按本文可独立产出全部页面。实现落在 `entrypoints/` 与 `src/`，色值 token 见 `src/ui/tokens.css`。
 

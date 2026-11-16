@@ -4,16 +4,29 @@ import { deleteItem, downloadBlob, getItem, listItems } from "../../src/shared/d
 import { loadSettings, presetConfig } from "../../src/shared/settings";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
 import { renderLongImage } from "../../src/capture/stitch";
-import type { Rect } from "../../src/shared/types";
-import type { ItemSummary, StoredItem } from "../../src/shared/types";
+import type { StoredItem, ItemSummary } from "../../src/shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const MIN_SCALE = 0.05;
+const MAX_SCALE = 6;
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
 
 function button(label: string, className = "btn", onClick: () => void): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
   element.className = className;
   element.textContent = label;
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+function rawButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = label;
+  element.title = title;
   element.addEventListener("click", onClick);
   return element;
 }
@@ -26,32 +39,37 @@ function notice(message: string): void {
   $("note").textContent = message;
 }
 
+function setHeader(name: string, meta: string): void {
+  $("name").textContent = name;
+  $("meta").textContent = meta;
+}
+
+/* ------------------------------ 全部结果 ------------------------------ */
 async function renderList(): Promise<void> {
-  $("name").textContent = "全部结果";
-  $("meta").textContent = "只存在这台机器上";
-  const items: ItemSummary[] = await listItems(50).catch(() => []);
+  currentMode = "list";
   const viewer = $("viewer");
-  viewer.style.height = "auto";
-  viewer.style.minHeight = "180px";
+  viewer.className = "viewer list-mode";
   viewer.replaceChildren();
   $("strip").replaceChildren();
-  $("actions").replaceChildren();
+  $("toolbar").replaceChildren();
+  setHeader("全部结果", "");
+
+  const items: ItemSummary[] = await listItems(50).catch(() => []);
+  $("meta").textContent = `${items.length} 项 · 只存在这台机器上`;
 
   if (items.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.style.color = "var(--on-ink)";
+    empty.className = "hint";
     empty.textContent = "还没有记录。截一张或录一段，结果只存在本机。";
     viewer.append(empty);
     return;
   }
-  const list = document.createElement("div");
-  list.style.width = "100%";
+  const card = document.createElement("div");
+  card.className = "listcard";
   for (const item of items) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "list-row";
-    row.style.color = "var(--on-ink)";
     const thumb = document.createElement("span");
     thumb.className = "thumb";
     thumb.textContent = item.kind === "image" ? "图" : "片";
@@ -61,14 +79,287 @@ async function renderList(): Promise<void> {
     const meta = document.createElement("span");
     meta.className = "meta";
     meta.textContent =
-      item.kind === "image" ? `${item.width}×${item.height}` : formatDuration(item.durationMs ?? 0);
+      item.kind === "image"
+        ? `${item.width}×${item.height}`
+        : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`;
     row.append(thumb, name, meta);
     row.addEventListener("click", () => {
       window.location.href = `result.html?id=${encodeURIComponent(item.id)}`;
     });
-    list.append(row);
+    card.append(row);
   }
-  viewer.append(list);
+  viewer.append(card);
+}
+
+/* ------------------------------ 长图查看器 ------------------------------ */
+interface StageImage {
+  wrap: HTMLDivElement;
+  img: HTMLImageElement;
+  nw: number;
+  nh: number;
+}
+
+let currentMode: "image" | "video" | "list" = "list";
+let currentItem: StoredItem | null = null;
+let output: Blob[] = [];
+let images: StageImage[] = [];
+let scale = 1;
+let cropMode = false;
+let cropCleanup: (() => void) | null = null;
+let cropRectReader: () => { x: number; y: number; w: number; h: number } | null = () => null;
+
+function viewer(): HTMLDivElement {
+  return $("viewer");
+}
+
+function fitScale(): number {
+  const maxWidth = Math.max(1, ...images.map((image) => image.nw));
+  const avail = Math.max(120, viewer().clientWidth - 40);
+  return clamp(avail / maxWidth, MIN_SCALE, 2);
+}
+
+function updateZoomLabel(): void {
+  const label = document.getElementById("zoomLabel");
+  if (label) label.textContent = `${Math.round(scale * 100)}%`;
+  viewer().classList.toggle("pannable", scale > fitScale() + 0.001);
+}
+
+function applyScale(): void {
+  for (const entry of images) {
+    const width = Math.max(40, Math.round((entry.nw || 800) * scale));
+    entry.wrap.style.width = `${width}px`;
+  }
+  updateZoomLabel();
+}
+
+function setScale(next: number): void {
+  if (cropMode) return;
+  scale = clamp(next, MIN_SCALE, MAX_SCALE);
+  applyScale();
+}
+
+function fit(): void {
+  scale = fitScale();
+  applyScale();
+}
+
+async function buildStage(): Promise<void> {
+  currentMode = "image";
+  const host = viewer();
+  host.className = "viewer";
+  host.replaceChildren();
+  images = [];
+
+  output.forEach((blob) => {
+    const wrap = document.createElement("div");
+    wrap.className = "img-wrap";
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(blob);
+    img.draggable = false;
+    wrap.append(img);
+    host.append(wrap);
+    images.push({ wrap, img, nw: 0, nh: 0 });
+  });
+
+  await Promise.all(
+    images.map((entry) =>
+      typeof entry.img.decode === "function"
+        ? entry.img.decode().catch(() => undefined)
+        : Promise.resolve(),
+    ),
+  );
+  for (const entry of images) {
+    entry.nw = entry.img.naturalWidth || 800;
+    entry.nh = entry.img.naturalHeight || 600;
+  }
+  buildToolbar();
+  fit();
+  host.scrollTo(0, 0);
+}
+
+function paintCrop(
+  box: HTMLElement,
+  label: HTMLElement,
+  rect: { x: number; y: number; w: number; h: number },
+): void {
+  box.style.left = `${rect.x}px`;
+  box.style.top = `${rect.y}px`;
+  box.style.width = `${rect.w}px`;
+  box.style.height = `${rect.h}px`;
+  label.textContent = `${Math.round(rect.w / scale)} × ${Math.round(rect.h / scale)}`;
+}
+
+function endCrop(): void {
+  cropCleanup?.();
+  cropCleanup = null;
+  cropMode = false;
+  buildToolbar();
+}
+
+function beginCrop(): void {
+  if (images.length === 0) return;
+  if (output.length > 1) notice("超高页分段时只裁剪当前第一段，裁剪后可再单独保存");
+  cropMode = true;
+  const first = images[0]!;
+  const layer = document.createElement("div");
+  layer.className = "crop-layer";
+  const box = document.createElement("div");
+  box.className = "crop-box";
+  const label = document.createElement("span");
+  label.className = "crop-size";
+  box.append(label);
+  layer.append(box);
+  first.wrap.append(layer);
+
+  let start: { x: number; y: number } | null = null;
+  let rect: { x: number; y: number; w: number; h: number } | null = null;
+
+  const local = (event: PointerEvent) => {
+    const bounds = layer.getBoundingClientRect();
+    return {
+      x: clamp(event.clientX - bounds.left, 0, bounds.width),
+      y: clamp(event.clientY - bounds.top, 0, bounds.height),
+    };
+  };
+  const onDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    start = local(event);
+    rect = { x: start.x, y: start.y, w: 0, h: 0 };
+    box.classList.add("on");
+    paintCrop(box, label, rect);
+  };
+  const onMove = (event: PointerEvent) => {
+    if (!start) return;
+    event.preventDefault();
+    const point = local(event);
+    rect = {
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    };
+    paintCrop(box, label, rect);
+  };
+  const onUp = () => {
+    start = null;
+  };
+  layer.addEventListener("pointerdown", onDown);
+  layer.addEventListener("pointermove", onMove);
+  layer.addEventListener("pointerup", onUp);
+  window.addEventListener("pointerup", onUp);
+
+  cropCleanup = () => {
+    layer.removeEventListener("pointerdown", onDown);
+    layer.removeEventListener("pointermove", onMove);
+    layer.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointerup", onUp);
+    layer.remove();
+    rect = null;
+  };
+  // 记住当前选区，供「应用裁剪」读取
+  cropRectReader = () => rect;
+  notice("在长图上拖一个框，再点「应用裁剪」");
+  buildToolbar();
+}
+
+async function applyCrop(): Promise<void> {
+  const rect = cropRectReader();
+  if (!rect || rect.w < 6 || rect.h < 6) {
+    notice("先在长图上拖一个框再裁剪");
+    return;
+  }
+  const bitmap = await createImageBitmap(output[0]!);
+  const sx = rect.x / scale;
+  const sy = rect.y / scale;
+  const sw = Math.max(1, Math.round(rect.w / scale));
+  const sh = Math.max(1, Math.round(rect.h / scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(sw, bitmap.width);
+  canvas.height = Math.min(sh, bitmap.height);
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    return;
+  }
+  context.drawImage(
+    bitmap,
+    clamp(sx, 0, bitmap.width),
+    clamp(sy, 0, bitmap.height),
+    canvas.width,
+    canvas.height,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  bitmap.close();
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("裁剪失败"))), "image/png"),
+  );
+  output = [blob];
+  cropMode = false;
+  cropCleanup?.();
+  cropCleanup = null;
+  await buildStage();
+  notice(`已裁剪为 ${canvas.width} × ${canvas.height}。下载和复制都会用裁剪后的图。`);
+}
+
+async function copyToClipboard(blob: Blob): Promise<void> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    notice("已复制到剪贴板");
+  } catch (error) {
+    notice(`复制失败：${String(error)}`);
+  }
+}
+
+function buildToolbar(): void {
+  const toolbar = $("toolbar");
+  toolbar.replaceChildren();
+
+  const zoom = document.createElement("div");
+  zoom.className = "zoom-group";
+  zoom.append(
+    rawButton("−", "缩小", () => setScale(scale / 1.25)),
+    (() => {
+      const label = document.createElement("span");
+      label.className = "zoom-label";
+      label.id = "zoomLabel";
+      label.textContent = `${Math.round(scale * 100)}%`;
+      return label;
+    })(),
+    rawButton("+", "放大", () => setScale(scale * 1.25)),
+    rawButton("适应", "适应窗口宽度", () => setScale(fitScale())),
+    rawButton("100%", "原始像素", () => setScale(1)),
+  );
+  toolbar.append(zoom);
+
+  const spacer = document.createElement("span");
+  spacer.className = "spacer";
+  toolbar.append(spacer);
+
+  const actions = document.createElement("div");
+  actions.className = "result-actions";
+  if (cropMode) {
+    actions.append(
+      button("应用裁剪", "btn solid", () => void applyCrop()),
+      button("取消裁剪", "btn", endCrop),
+    );
+  } else {
+    actions.append(button("裁剪", "btn", beginCrop));
+  }
+  actions.append(button("复制", "btn", () => void copyToClipboard(output[0]!)));
+  actions.append(button("重截", "btn", () => void send(MSG.UI_CAPTURE, { mode: "full" })));
+  // 一屏只留一个实心蓝主按钮：裁剪态突出「应用裁剪」，否则突出「下载」
+  actions.append(button("下载", cropMode ? "btn" : "btn solid", () => download()));
+  actions.append(
+    button("删除", "btn", () => {
+      if (currentItem) void remove(currentItem.id);
+    }),
+  );
+  toolbar.append(actions);
+  updateZoomLabel();
 }
 
 function buildStrip(item: StoredItem): void {
@@ -84,20 +375,10 @@ function buildStrip(item: StoredItem): void {
   }
 }
 
-async function copyToClipboard(blob: Blob): Promise<void> {
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    notice("已复制到剪贴板");
-  } catch (error) {
-    notice(`复制失败：${String(error)}`);
-  }
-}
-
 async function renderImage(item: StoredItem): Promise<void> {
   const settings = await loadSettings();
   const { overlapPx } = presetConfig(settings);
-  $("name").textContent = item.name;
-  $("meta").textContent = `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`;
+  setHeader(item.name, `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`);
   buildStrip(item);
 
   const rendered = await renderLongImage({
@@ -111,162 +392,54 @@ async function renderImage(item: StoredItem): Promise<void> {
     notice("这些帧没能拼成图，请重截一次");
     return;
   }
+  currentItem = item;
+  output = rendered.blobs;
+  await buildStage();
 
-  let output = rendered.blobs;
-  const viewer = $("viewer");
-  const actions = $("actions");
-  viewer.replaceChildren();
-  actions.replaceChildren();
-
-  const paint = () => {
-    viewer.replaceChildren();
-    for (const blob of output) {
-      const wrap = document.createElement("div");
-      wrap.className = "viewer-wrap";
-      const image = document.createElement("img");
-      image.src = URL.createObjectURL(blob);
-      wrap.append(image);
-      viewer.append(wrap);
-    }
-    return viewer.querySelector<HTMLImageElement>("img");
-  };
-  let firstImage = paint();
-
-  let cropRect: Rect | null = null;
-  let cropBox: HTMLDivElement | null = null;
-  let cropCleanup: (() => void) | null = null;
-
-  const beginCrop = () => {
-    if (!firstImage || cropBox) return;
-    cropBox = document.createElement("div");
-    cropBox.className = "crop-box on";
-    firstImage.parentElement!.append(cropBox);
-    let start = { x: 0, y: 0 };
-    const onDown = (event: PointerEvent) => {
-      event.preventDefault();
-      const rect = firstImage!.getBoundingClientRect();
-      start = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-      cropBox!.style.left = `${start.x}px`;
-      cropBox!.style.top = `${start.y}px`;
-      cropBox!.style.width = "0px";
-      cropBox!.style.height = "0px";
-    };
-    const onMove = (event: PointerEvent) => {
-      if (event.buttons !== 1 || !firstImage) return;
-      const rect = firstImage.getBoundingClientRect();
-      const x = Math.max(0, Math.min(event.clientX - rect.left, rect.width));
-      const y = Math.max(0, Math.min(event.clientY - rect.top, rect.height));
-      cropRect = {
-        x: Math.min(start.x, x),
-        y: Math.min(start.y, y),
-        width: Math.abs(x - start.x),
-        height: Math.abs(y - start.y),
-      };
-      cropBox!.style.left = `${cropRect.x}px`;
-      cropBox!.style.top = `${cropRect.y}px`;
-      cropBox!.style.width = `${cropRect.width}px`;
-      cropBox!.style.height = `${cropRect.height}px`;
-    };
-    firstImage.parentElement!.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    notice("在预览上拖一个框，然后点「应用裁剪」");
-    cropCleanup = () => {
-      window.removeEventListener("pointermove", onMove);
-      cropBox?.remove();
-      cropBox = null;
-    };
-  };
-
-  const applyCrop = async () => {
-    if (!cropRect || cropRect.width < 8 || cropRect.height < 8 || !firstImage) {
-      notice("先拖一个框再应用");
-      return;
-    }
-    const bitmap = await createImageBitmap(output[0]!);
-    const scale = bitmap.width / firstImage.getBoundingClientRect().width;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(cropRect.width * scale));
-    canvas.height = Math.max(1, Math.round(cropRect.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.drawImage(
-      bitmap,
-      cropRect.x * scale,
-      cropRect.y * scale,
-      canvas.width,
-      canvas.height,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
-    bitmap.close();
-    const blob = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (value) => (value ? resolve(value) : reject(new Error("裁剪失败"))),
-        "image/png",
-      ),
-    );
-    output = [blob];
-    cropCleanup?.();
-    cropCleanup = null;
-    cropRect = null;
-    firstImage = paint();
-    notice("已裁剪。下载和复制都会用裁剪后的图。");
-  };
-
-  actions.append(
-    button("裁剪", "btn", beginCrop),
-    button("应用裁剪", "btn", () => void applyCrop()),
-    button("复制", "btn", () => void copyToClipboard(output[0]!)),
-    button("重截", "btn", () => void send(MSG.UI_CAPTURE, { mode: "full" })),
-  );
-  const spacer = document.createElement("span");
-  spacer.className = "spacer";
-  actions.append(spacer);
-  actions.append(
-    button("下载", "btn solid", () => {
-      output.forEach((blob, index) =>
-        downloadBlob(blob, `${safeName(item.name)}${output.length > 1 ? `-${index + 1}` : ""}.png`),
-      );
-      notice(output.length > 1 ? `已导出 ${output.length} 段（超高页面自动分段）` : "已下载到本地");
-    }),
-  );
-  actions.append(
-    button("删除", "text-btn", async () => {
-      await deleteItem(item.id);
-      window.location.href = "result.html?list=1";
-    }),
-  );
   notice(
     rendered.segmentCount > 1
-      ? `这张图超过单张上限，自动分成 ${rendered.segmentCount} 段下载。全部在本地处理，不上传`
-      : "全部在本地处理，不上传",
+      ? `这张图超过单张上限，自动分成 ${rendered.segmentCount} 段，可分别下载；预览支持缩放与拖拽`
+      : "可缩放、可拖拽、可裁剪。全部在本地处理，不上传",
   );
 }
 
-async function renderVideo(item: StoredItem): Promise<void> {
-  $("name").textContent = item.name;
-  $("meta").textContent = `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`;
-  const viewer = $("viewer");
-  viewer.replaceChildren();
+function download(): void {
+  const base = safeName($("name").textContent || "长卷");
+  output.forEach((blob, index) =>
+    downloadBlob(blob, `${base}${output.length > 1 ? `-${index + 1}` : ""}.png`),
+  );
+  notice(output.length > 1 ? `已导出 ${output.length} 段（超高页面自动分段）` : "已下载到本地");
+}
+
+async function remove(id: string): Promise<void> {
+  await deleteItem(id);
+  window.location.href = "result.html?list=1";
+}
+
+/* ------------------------------ 录制结果 ------------------------------ */
+function renderVideo(item: StoredItem): void {
+  currentMode = "video";
+  setHeader(item.name, `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`);
+  $("strip").replaceChildren();
+  const host = viewer();
+  host.className = "viewer";
+  host.replaceChildren();
   const video = document.createElement("video");
   video.controls = true;
   video.src = URL.createObjectURL(item.blobs[0]!);
-  viewer.append(video);
+  host.append(video);
 
-  const actions = $("actions");
-  actions.replaceChildren();
-  actions.append(
-    button("重录", "btn", () => void send(MSG.UI_RECORD, { source: "tab" })),
-    button("删除", "text-btn", async () => {
-      await deleteItem(item.id);
-      window.location.href = "result.html?list=1";
-    }),
-  );
+  const toolbar = $("toolbar");
+  toolbar.replaceChildren();
   const spacer = document.createElement("span");
   spacer.className = "spacer";
-  actions.append(spacer);
+  const actions = document.createElement("div");
+  actions.className = "result-actions";
+  actions.append(
+    button("重录", "btn", () => void send(MSG.UI_RECORD, { source: "tab" })),
+    button("删除", "btn", () => void remove(item.id)),
+  );
+  toolbar.append(spacer, actions);
   actions.append(
     button("下载", "btn solid", () => {
       downloadBlob(item.blobs[0]!, `${safeName(item.name)}.webm`);
@@ -276,7 +449,70 @@ async function renderVideo(item: StoredItem): Promise<void> {
   notice(`${item.width} × ${item.height} · WebM · 保存在本地，到期自动清理`);
 }
 
+/* ------------------------------ 交互：缩放 / 平移 ------------------------------ */
+function bindViewerInteractions(): void {
+  const host = viewer();
+
+  host.addEventListener(
+    "wheel",
+    (event) => {
+      if (currentMode !== "image" || cropMode) return;
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const bounds = host.getBoundingClientRect();
+      const px = event.clientX - bounds.left;
+      const py = event.clientY - bounds.top;
+      const contentX = host.scrollLeft + px;
+      const contentY = host.scrollTop + py;
+      const previous = scale;
+      setScale(scale * (event.deltaY < 0 ? 1.12 : 1 / 1.12));
+      const ratio = scale / previous;
+      host.scrollLeft = contentX * ratio - px;
+      host.scrollTop = contentY * ratio - py;
+    },
+    { passive: false },
+  );
+
+  let panning = false;
+  let start = { x: 0, y: 0, left: 0, top: 0 };
+  host.addEventListener("pointerdown", (event) => {
+    if (currentMode !== "image" || cropMode || event.button !== 0) return;
+    if (scale <= fitScale() + 0.001) return;
+    panning = true;
+    host.classList.add("panning");
+    start = {
+      x: event.clientX,
+      y: event.clientY,
+      left: host.scrollLeft,
+      top: host.scrollTop,
+    };
+    host.setPointerCapture(event.pointerId);
+  });
+  host.addEventListener("pointermove", (event) => {
+    if (!panning) return;
+    host.scrollLeft = start.left - (event.clientX - start.x);
+    host.scrollTop = start.top - (event.clientY - start.y);
+  });
+  const stopPan = (event: PointerEvent) => {
+    if (!panning) return;
+    panning = false;
+    host.classList.remove("panning");
+    try {
+      host.releasePointerCapture(event.pointerId);
+    } catch {
+      // 指针可能已经释放
+    }
+  };
+  host.addEventListener("pointerup", stopPan);
+  host.addEventListener("pointercancel", stopPan);
+  window.addEventListener("resize", () => {
+    if (currentMode === "image" && !cropMode) updateZoomLabel();
+  });
+}
+
+/* ------------------------------ 入口 ------------------------------ */
 async function init(): Promise<void> {
+  bindViewerInteractions();
   const params = new URLSearchParams(window.location.search);
   if (params.has("list")) {
     await renderList();
@@ -284,19 +520,19 @@ async function init(): Promise<void> {
   }
   const id = params.get("id");
   if (!id) {
-    $("name").textContent = "没有指定结果";
+    setHeader("没有指定结果", "");
     $("viewer").replaceChildren();
     return;
   }
   const item = await getItem(id);
   if (!item) {
-    $("name").textContent = "结果已经不在了";
+    setHeader("结果已经不在了", "");
     $("viewer").replaceChildren();
     notice("可能被自动清理删除了。回弹窗重新截一张就好。");
     return;
   }
   if (item.kind === "image") await renderImage(item);
-  else await renderVideo(item);
+  else renderVideo(item);
 }
 
 void init().catch((error) => notice(`结果没能打开：${String(error)}`));

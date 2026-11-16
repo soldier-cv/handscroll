@@ -30,6 +30,10 @@ export async function ensureOffscreen(): Promise<boolean> {
   }
 }
 
+/**
+ * 发起一次录制。框选来源只进入选择态，真正的录制等 bg:regionResult 回来再走
+ * beginRecord，让弹窗先关掉、用户直接在页面上拖框。
+ */
 export async function startRecord(
   source: RecordSource,
 ): Promise<{ started: boolean; reason?: string }> {
@@ -41,27 +45,46 @@ export async function startRecord(
   }
   if (!(await ensureInjected(tab.id))) return { started: false, reason: "注入失败" };
 
-  const settings = await loadSettings();
-  let rect: Rect | null = null;
-  let dpr = 1;
   if (source === "region") {
-    const reply = await sendToTab<
-      { mode: "capture" | "record" },
-      { rect: Rect | null; dpr?: number }
-    >(tab.id, MSG.PAGE_SELECT_REGION, { mode: "record" });
-    if (!reply?.rect) return { started: false, reason: "已取消框选" };
-    rect = reply.rect;
-    dpr = reply.dpr || 1;
+    session.state = "selecting";
+    session.tabId = tab.id;
+    session.itemId = null;
+    session.progress = null;
+    session.lastError = null;
+    session.pending = { kind: "record", source };
+    await broadcast();
+    void sendToTab(tab.id, MSG.PAGE_SELECT_REGION, { mode: "record" });
+    return { started: true };
+  }
+  return beginRecord(tab.id, source, null, 1);
+}
+
+/** 真正开始录制。rect 为视口坐标（框选裁切用），标签页 / 屏幕来源时为 null。 */
+export async function beginRecord(
+  tabId: number,
+  source: RecordSource,
+  rect: Rect | null,
+  dpr: number,
+): Promise<{ started: boolean; reason?: string }> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) {
+    await fail("标签页已经关闭，请重新开始");
+    resetSession();
+    await broadcast();
+    return { started: false, reason: "标签页已经关闭" };
   }
 
+  const settings = await loadSettings();
   if (!(await ensureOffscreen())) return { started: false, reason: "录制后台不可用" };
 
   let streamId: string | null = null;
   if (source === "tab" || source === "region") {
     try {
-      streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
+      streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
     } catch (error) {
       await fail(`拿不到标签页画面：${String(error)}`);
+      resetSession();
+      await broadcast();
       return { started: false, reason: "拿不到标签页画面" };
     }
   }
@@ -76,16 +99,17 @@ export async function startRecord(
     bitrate: recordBitrate(settings.quality),
     frameRate: settings.frameRate,
     title: tab.title?.trim() || "未命名页面",
-    dpr,
+    dpr: dpr || 1,
   };
 
   session.state = "recording";
-  session.tabId = tab.id;
+  session.tabId = tabId;
   session.itemId = itemId;
   session.startedAt = Date.now();
   session.elapsedMs = 0;
   session.progress = null;
   session.lastError = null;
+  session.pending = null;
   await broadcast();
 
   const reply = await send<RecStartPayload, RecStartedReply>(MSG.REC_START, payload);
@@ -106,7 +130,7 @@ export async function startRecord(
   ].join(" · ");
   // FR-R12 / P9：没录到声音要当场说明，不静默产出无声视频
   const warning = reply.warnings?.join("；") ?? "";
-  await sendToTab(tab.id, MSG.PAGE_HUD, {
+  await sendToTab(tabId, MSG.PAGE_HUD, {
     kind: "record",
     state: "running",
     elapsedMs: 0,
