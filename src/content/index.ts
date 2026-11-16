@@ -1,5 +1,6 @@
 import { MSG, onMessages, send } from "../shared/messages";
 import type {
+  CountdownPayload,
   HudPayload,
   PageSelectRegionPayload,
   PageStartCapturePayload,
@@ -32,6 +33,8 @@ export function bootstrapInjected(): void {
   let runningSince = 0;
   let hudState: HudPayload["state"] = "running";
   let hudNote = "";
+  let showClicks = false;
+  let countdownHideTimer: number | null = null;
 
   const elapsed = (): number =>
     accumulatedMs +
@@ -63,6 +66,17 @@ export function bootstrapInjected(): void {
     onDiscard: () => void send(MSG.UI_DISCARD),
   });
 
+  // 点击高亮：只在录制期间生效，涟漪画在覆盖层里，不碰页面本身的事件
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!showClicks || overlay.isAnnotating()) return;
+      if (event.button !== 0) return;
+      overlay.flashClick(event.clientX, event.clientY);
+    },
+    true,
+  );
+
   onMessages(["page:"], async (msg) => {
     switch (msg.type) {
       case MSG.PAGE_PING:
@@ -93,7 +107,19 @@ export function bootstrapInjected(): void {
       }
       case MSG.PAGE_CANCEL: {
         session?.cancel();
+        showClicks = false;
+        overlay.resetAnnotations();
+        overlay.showCountdown(null);
         clearHud();
+        return { ok: true };
+      }
+      case MSG.PAGE_COUNTDOWN: {
+        const payload = msg.payload as CountdownPayload;
+        if (countdownHideTimer !== null) window.clearTimeout(countdownHideTimer);
+        overlay.showCountdown(payload.secondsLeft);
+        if (payload.secondsLeft <= 0) {
+          countdownHideTimer = window.setTimeout(() => overlay.showCountdown(null), 650);
+        }
         return { ok: true };
       }
       case MSG.PAGE_HUD: {
@@ -102,9 +128,13 @@ export function bootstrapInjected(): void {
         if (payload.state === "done" || payload.state === "error") {
           accumulatedMs = payload.elapsedMs ?? elapsed();
           hudState = payload.state;
+          showClicks = false;
+          overlay.resetAnnotations();
+          overlay.showCountdown(null);
           clearHud();
           return { ok: true };
         }
+        if (typeof payload.showClicks === "boolean") showClicks = payload.showClicks;
         if (payload.state === "paused") {
           accumulatedMs = elapsed();
           runningSince = 0;

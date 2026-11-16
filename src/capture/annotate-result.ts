@@ -1,0 +1,317 @@
+/**
+ * 结果页长图标注：截图完成后在成图上画箭头 / 方框 / 文字，导出时合成进 PNG。
+ * 与录制时的实时标注共用 src/shared/annotation.ts 的数据模型和渲染函数。
+ */
+
+import {
+  ANNOTATION_COLORS,
+  ANNOTATION_TOOLS,
+  createAnnotationToolbar,
+  defaultWidth,
+  drawAnnotations,
+  type Annotation,
+  type AnnotationTool,
+  type Point,
+} from "../shared/annotation";
+
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("标注导出失败"))),
+      "image/png",
+    );
+  });
+}
+
+export class ResultAnnotator {
+  private bar: HTMLDivElement;
+  private toolbar: ReturnType<typeof createAnnotationToolbar>;
+  private images: HTMLImageElement[] = [];
+  private canvases: HTMLCanvasElement[] = [];
+  private states: Annotation[][] = [];
+  private cleanups: Array<() => void> = [];
+  private active = false;
+  private tool: AnnotationTool = "pen";
+  private color = ANNOTATION_COLORS[0]!.value;
+  private scale = 1;
+  private activeIndex = 0;
+  private draft: Annotation | null = null;
+  private textInput: HTMLInputElement | null = null;
+  private version = 0;
+
+  constructor(
+    container: HTMLDivElement,
+    private onChange: () => void,
+  ) {
+    this.bar = container;
+    this.toolbar = createAnnotationToolbar({
+      className: "annot-toolbar",
+      onTool: (tool) => this.setTool(tool),
+      onColor: (color) => this.setColor(color),
+      onUndo: () => this.undo(),
+      onClear: () => this.clear(),
+      onDone: () => this.deactivate(),
+    });
+    this.bar.append(this.toolbar.element);
+    this.toolbar.setTool(this.tool);
+    this.toolbar.setColor(this.color);
+  }
+
+  setImages(images: HTMLImageElement[], scale: number): void {
+    this.deactivate();
+    this.images = images;
+    this.scale = scale;
+    this.states = images.map(() => []);
+    this.activeIndex = 0;
+    this.version += 1;
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  hasAnnotations(): boolean {
+    return this.states.some((items) => items.length > 0);
+  }
+
+  getVersion(): number {
+    return this.version;
+  }
+
+  activate(): void {
+    if (this.images.length === 0 || this.active) return;
+    this.active = true;
+    this.bar.hidden = false;
+    for (let index = 0; index < this.images.length; index += 1) {
+      this.attachCanvas(index);
+    }
+    this.onChange();
+  }
+
+  deactivate(): void {
+    this.commitText();
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups = [];
+    for (const canvas of this.canvases) canvas.remove();
+    this.canvases = [];
+    this.active = false;
+    this.bar.hidden = true;
+    this.onChange();
+  }
+
+  private attachCanvas(index: number): void {
+    const image = this.images[index]!;
+    const wrap = image.parentElement;
+    if (!wrap) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = "result-annot";
+    canvas.width = image.naturalWidth || image.clientWidth || 800;
+    canvas.height = image.naturalHeight || image.clientHeight || 600;
+    canvas.style.width = "100%";
+    canvas.style.height = "auto";
+    wrap.append(canvas);
+    this.canvases[index] = canvas;
+    this.drawCanvas(index);
+
+    let drawing = false;
+    const point = (event: PointerEvent): Point => {
+      const bounds = canvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - bounds.left) / Math.max(1, bounds.width)) * canvas.width,
+        y: ((event.clientY - bounds.top) / Math.max(1, bounds.height)) * canvas.height,
+      };
+    };
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      this.activeIndex = index;
+      this.commitText();
+      const at = point(event);
+      const width = defaultWidth(this.tool);
+      if (this.tool === "text") {
+        this.beginText(event.clientX, event.clientY, at, width);
+        return;
+      }
+      drawing = true;
+      canvas.setPointerCapture(event.pointerId);
+      this.draft =
+        this.tool === "pen" || this.tool === "highlight"
+          ? { tool: this.tool, color: this.color, width, points: [at] }
+          : { tool: this.tool, color: this.color, width, from: at, to: at };
+      this.drawCanvas(index);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!drawing || !this.draft) return;
+      event.preventDefault();
+      const at = point(event);
+      const draft = this.draft;
+      if (draft.tool === "pen" || draft.tool === "highlight") draft.points.push(at);
+      else if (draft.tool === "arrow" || draft.tool === "rect") draft.to = at;
+      this.drawCanvas(index);
+    };
+    const onUp = () => {
+      if (!drawing) return;
+      drawing = false;
+      if (this.draft) this.states[index]!.push(this.draft);
+      this.draft = null;
+      this.version += 1;
+      this.drawCanvas(index);
+      this.onChange();
+    };
+    const onKey = (event: KeyboardEvent) => this.onKey(event);
+
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    window.addEventListener("keydown", onKey, true);
+    this.cleanups.push(() => {
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey, true);
+    });
+  }
+
+  private drawCanvas(index: number): void {
+    const canvas = this.canvases[index];
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const items = this.states[index] ?? [];
+    drawAnnotations(
+      ctx,
+      this.draft && index === this.activeIndex ? [...items, this.draft] : items,
+      this.scale,
+    );
+  }
+
+  private beginText(clientX: number, clientY: number, at: Point, width: number): void {
+    const input = document.createElement("input");
+    input.className = "result-annot-input";
+    input.type = "text";
+    input.placeholder = "输入文字，回车确认";
+    input.style.left = `${clientX}px`;
+    input.style.top = `${clientY}px`;
+    input.style.fontSize = `${Math.max(12, width / Math.max(1, this.scale))}px`;
+    document.body.append(input);
+    this.textInput = input;
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.commitText(at);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.cancelText();
+      }
+    });
+    input.addEventListener("blur", () => this.commitText(at));
+    input.focus();
+  }
+
+  private commitText(at?: Point): void {
+    const input = this.textInput;
+    if (!input) return;
+    const text = input.value.trim();
+    input.remove();
+    this.textInput = null;
+    const point = at ?? {
+      x: parseFloat(input.style.left) || 0,
+      y: parseFloat(input.style.top) || 0,
+    };
+    if (!text) return;
+    const items = this.states[this.activeIndex];
+    if (!items) return;
+    items.push({
+      tool: "text",
+      color: this.color,
+      width: defaultWidth("text"),
+      at: point,
+      text,
+    });
+    this.version += 1;
+    this.drawCanvas(this.activeIndex);
+    this.onChange();
+  }
+
+  private cancelText(): void {
+    this.textInput?.remove();
+    this.textInput = null;
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (!this.active || this.textInput) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+    ) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.deactivate();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      this.undo();
+      return;
+    }
+    const tool = ANNOTATION_TOOLS.find((entry) => entry.key === event.key);
+    if (tool) {
+      event.preventDefault();
+      this.setTool(tool.id);
+    }
+  }
+
+  private setTool(tool: AnnotationTool): void {
+    this.tool = tool;
+    this.toolbar.setTool(tool);
+  }
+
+  private setColor(color: string): void {
+    this.color = color;
+    this.toolbar.setColor(color);
+  }
+
+  undo(): void {
+    this.states[this.activeIndex]?.pop();
+    this.version += 1;
+    this.drawCanvas(this.activeIndex);
+    this.onChange();
+  }
+
+  clear(): void {
+    const items = this.states[this.activeIndex];
+    if (items) this.states[this.activeIndex] = [];
+    this.version += 1;
+    this.drawCanvas(this.activeIndex);
+    this.onChange();
+  }
+
+  /** 下载 / 复制前调用：把标注合成进原图，导出的是一张干净的 PNG。 */
+  async composite(blobs: Blob[]): Promise<Blob[]> {
+    if (!this.hasAnnotations()) return blobs;
+    const result: Blob[] = [];
+    for (let index = 0; index < blobs.length; index += 1) {
+      const bitmap = await createImageBitmap(blobs[index]!);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        bitmap.close();
+        result.push(blobs[index]!);
+        continue;
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      drawAnnotations(ctx, this.states[index] ?? [], this.scale);
+      result.push(await canvasToBlob(canvas));
+      bitmap.close();
+    }
+    return result;
+  }
+}

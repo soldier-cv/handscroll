@@ -1,5 +1,6 @@
 import type { CaptureProgressPayload, HudPayload } from "../shared/messages";
 import type { Rect } from "../shared/types";
+import { AnnotationLayer } from "./annotate";
 import { OVERLAY_CSS } from "./styles";
 
 export interface OverlayHandlers {
@@ -19,6 +20,7 @@ export class Overlay {
   private handlers: OverlayHandlers | null = null;
   private hiddenForCapture = false;
   private active: ActiveLayer = "none";
+  private annotate: AnnotationLayer | null = null;
 
   mount(handlers: OverlayHandlers): void {
     if (this.host) return;
@@ -47,6 +49,7 @@ export class Overlay {
           <span class="hs-dot" data-part="hudDot"></span>
           <span class="hs-time" data-part="hudTime">00:00</span>
           <span class="hs-meta" data-part="hudMeta"></span>
+          <button class="hs-btn" data-act="annotate">标注</button>
           <button class="hs-btn" data-act="pause">暂停</button>
           <button class="hs-btn" data-act="stop">停止</button>
           <button class="hs-btn danger" data-act="discard">丢弃</button>
@@ -55,6 +58,13 @@ export class Overlay {
     this.host = host;
     this.root = root;
     (document.documentElement ?? document.body).append(host);
+
+    this.annotate = new AnnotationLayer(root, (on) => {
+      const button = root.querySelector<HTMLButtonElement>('[data-act="annotate"]');
+      if (!button) return;
+      button.textContent = on ? "退出标注" : "标注";
+      button.classList.toggle("solid", on);
+    });
 
     root.addEventListener("click", (event) => {
       const action = (event.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -73,6 +83,9 @@ export class Overlay {
           break;
         case "resume":
           this.handlers.onResume();
+          break;
+        case "annotate":
+          this.annotate?.setActive(!this.annotate.isActive());
           break;
         default:
           break;
@@ -235,6 +248,26 @@ export class Overlay {
     const pause = this.root!.querySelector<HTMLButtonElement>('[data-act="pause"]')!;
     pause.textContent = payload.state === "paused" ? "继续" : "暂停";
     pause.dataset.act = payload.state === "paused" ? "resume" : "pause";
+  }
+
+  toggleAnnotation(): void {
+    this.annotate?.setActive(!this.annotate.isActive());
+  }
+
+  isAnnotating(): boolean {
+    return this.annotate?.isActive() ?? false;
+  }
+
+  resetAnnotations(): void {
+    this.annotate?.reset();
+  }
+
+  flashClick(x: number, y: number): void {
+    this.annotate?.flashClick(x, y);
+  }
+
+  showCountdown(secondsLeft: number | null): void {
+    this.annotate?.showCountdown(secondsLeft);
   }
 
   destroy(): void {

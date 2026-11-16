@@ -2,6 +2,17 @@ import { DEFAULT_SETTINGS, PRESETS, type Settings } from "./types";
 
 const STORAGE_KEY = "settings";
 
+/** MP4 支持随 Chrome 版本变化，运行时探测，不写死在界面上（FR-R9）。 */
+export const MP4_MIME = "video/mp4;codecs=avc1.42E01E,mp4a.40.2";
+
+export function supportsMp4(): boolean {
+  return (
+    typeof MediaRecorder !== "undefined" &&
+    typeof MediaRecorder.isTypeSupported === "function" &&
+    MediaRecorder.isTypeSupported(MP4_MIME)
+  );
+}
+
 /** 纯函数：合并设置，丢弃未知键与非法值。测试与运行时共用同一套校验。 */
 export function mergeSettings(base: Settings, patch: unknown): Settings {
   if (typeof patch !== "object" || patch === null) return { ...base };
@@ -32,6 +43,20 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     next.quality = input.quality;
   }
   if (input.frameRate === 30 || input.frameRate === 60) next.frameRate = input.frameRate;
+  if (input.countdownSec === 0 || input.countdownSec === 3) next.countdownSec = input.countdownSec;
+  if (
+    input.autoStopMin === 0 ||
+    input.autoStopMin === 5 ||
+    input.autoStopMin === 10 ||
+    input.autoStopMin === 30
+  ) {
+    next.autoStopMin = input.autoStopMin;
+  }
+  if (typeof input.showClicks === "boolean") next.showClicks = input.showClicks;
+  if (input.videoFormat === "webm" || input.videoFormat === "mp4") {
+    next.videoFormat = input.videoFormat;
+  }
+  if (typeof input.quickMode === "boolean") next.quickMode = input.quickMode;
   if (
     typeof input.retentionDays === "number" &&
     Number.isFinite(input.retentionDays) &&

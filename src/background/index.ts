@@ -1,7 +1,8 @@
-import { MSG, onMessages } from "../shared/messages";
+import { MSG, onMessages, sendToTab } from "../shared/messages";
 import type {
   CaptureDonePayload,
   CaptureProgressPayload,
+  CountdownPayload,
   RecordDonePayload,
   RecordErrorPayload,
   RegionResultPayload,
@@ -100,6 +101,12 @@ export function bootstrapBackground(): void {
       case MSG.BG_RECORD_ERROR:
         await failRecord((msg.payload as RecordErrorPayload).reason);
         return { ok: true };
+      case MSG.BG_COUNTDOWN: {
+        if (session.tabId !== null) {
+          await sendToTab(session.tabId, MSG.PAGE_COUNTDOWN, msg.payload as CountdownPayload);
+        }
+        return { ok: true };
+      }
       default:
         return null;
     }

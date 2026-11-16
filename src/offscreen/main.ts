@@ -9,9 +9,10 @@
 
 import { MSG, onMessages, send } from "../shared/messages";
 import type { RecStartPayload, RecStartedReply } from "../shared/messages";
-import { appendChunk, clearChunks, putItem, readChunks } from "../shared/db";
+import { appendChunk, clearChunks, downloadBlob, putItem, readChunks } from "../shared/db";
 import type { StoredItem } from "../shared/types";
 import { resolveAudioPlan } from "../recorder/audio-plan";
+import { MP4_MIME } from "../shared/settings";
 
 let current: RecStartPayload | null = null;
 let activeItemId = "";
@@ -27,13 +28,35 @@ let startedAt = 0;
 let discarded = false;
 let cropCleanup: (() => void) | null = null;
 let mimeType = "video/webm";
+let autoStopTimer: number | null = null;
+/** 倒计时 / release 都靠它中止，避免定时器晚一步把已释放的 recorder 启动。 */
+let cancelPendingStart = false;
 
-function pickMimeType(): string {
+function pickMimeType(format: "webm" | "mp4"): string {
+  if (format === "mp4" && MediaRecorder.isTypeSupported(MP4_MIME)) return MP4_MIME;
   const candidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
   for (const candidate of candidates) {
     if (MediaRecorder.isTypeSupported(candidate)) return candidate;
   }
   return "video/webm";
+}
+
+function safeName(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "长卷";
+}
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** 倒计时在 offscreen 里跑；service worker 会休眠，定时器不可靠。 */
+async function runCountdown(seconds: number): Promise<boolean> {
+  if (seconds <= 0) return true;
+  for (let left = seconds; left >= 1; left -= 1) {
+    await send(MSG.BG_COUNTDOWN, { secondsLeft: left });
+    await delay(1000);
+    if (cancelPendingStart) return false;
+  }
+  await send(MSG.BG_COUNTDOWN, { secondsLeft: 0 });
+  return !cancelPendingStart;
 }
 
 /** 框选录制：把标签页流按矩形裁切后再录，输出的视频就是精确尺寸。 */
@@ -159,6 +182,11 @@ function queueFlush(): void {
 }
 
 async function release(): Promise<void> {
+  if (autoStopTimer !== null) {
+    window.clearTimeout(autoStopTimer);
+    autoStopTimer = null;
+  }
+  cancelPendingStart = true;
   cropCleanup?.();
   for (const track of stream?.getTracks() ?? []) track.stop();
   stream = null;
@@ -201,10 +229,16 @@ async function finish(): Promise<void> {
       blobs: [blob],
       size: blob.size,
       mime: blob.type || mimeType,
+      source: payload.source,
     };
     await putItem(item);
+    if (payload.quickMode) {
+      const ext = item.mime.includes("mp4") ? "mp4" : "webm";
+      downloadBlob(blob, `${safeName(item.name)}.${ext}`);
+    }
     await send(MSG.BG_RECORD_DONE, {
       itemId: item.id,
+      quickMode: payload.quickMode,
       durationMs,
       size: blob.size,
       mime: item.mime,
@@ -215,12 +249,26 @@ async function finish(): Promise<void> {
   await release();
 }
 
+/** 倒计时结束后才真正 start；中途停止 / 丢弃会作废旧 recorder。 */
+async function startWithCountdown(
+  payload: RecStartPayload,
+  activeRecorder: MediaRecorder,
+): Promise<void> {
+  const proceed = await runCountdown(payload.countdownSec);
+  if (!proceed || discarded || current !== payload || recorder !== activeRecorder) return;
+  startedAt = Date.now();
+  activeRecorder.start(1000);
+  if (payload.autoStopSec > 0) {
+    autoStopTimer = window.setTimeout(() => stop(), payload.autoStopSec * 1000);
+  }
+}
+
 async function start(payload: RecStartPayload): Promise<RecStartedReply> {
   if (recorder && recorder.state !== "inactive") {
     return { started: false, reason: "已有录制在进行" };
   }
   try {
-    mimeType = pickMimeType();
+    mimeType = pickMimeType(payload.format);
     const acquired = await acquireStream(payload);
     stream = acquired.stream;
     current = payload;
@@ -229,11 +277,12 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
     bufferBytes = 0;
     chunkIndex = 0;
     flushChain = Promise.resolve();
-    startedAt = Date.now();
     discarded = false;
+    cancelPendingStart = false;
     recorder = new MediaRecorder(stream, {
       mimeType,
       videoBitsPerSecond: payload.bitrate,
+      audioBitsPerSecond: 128_000,
     });
     recorder.ondataavailable = (event) => {
       if (event.data.size === 0) return;
@@ -243,9 +292,9 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
     };
     recorder.onstop = () => void finish();
     recorder.onerror = () => void send(MSG.BG_RECORD_ERROR, { reason: "录制设备出错" });
-    recorder.start(1000);
 
     const activeRecorder = recorder;
+    void startWithCountdown(payload, activeRecorder);
     const [videoTrack] = stream.getVideoTracks();
     if (videoTrack) {
       videoTrack.addEventListener("ended", () => {
@@ -266,8 +315,16 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
 
 function stop(): void {
   if (recorder?.state === "paused") recorder.resume();
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-  else void release();
+  if (recorder && recorder.state !== "inactive") {
+    recorder.stop();
+    return;
+  }
+  // 倒计时阶段还没有真正的录制；清掉待启动任务并让后台退出录制态。
+  if (current && !discarded) {
+    discarded = true;
+    void send(MSG.BG_RECORD_ERROR, { reason: "录制已在倒计时中取消" });
+  }
+  void release();
 }
 
 onMessages(["rec:"], async (msg) => {

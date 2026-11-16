@@ -69,6 +69,14 @@ export async function getItem(id: string): Promise<StoredItem | undefined> {
   );
 }
 
+export async function renameItem(id: string, name: string): Promise<void> {
+  const item = await getItem(id);
+  if (!item) return;
+  const next = name.trim().slice(0, 60);
+  if (!next || next === item.name) return;
+  await putItem({ ...item, name: next });
+}
+
 export async function deleteItem(id: string): Promise<void> {
   await tx(STORE, "readwrite", (store) => store.delete(id) as IDBRequest<undefined>);
 }

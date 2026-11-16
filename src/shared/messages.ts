@@ -45,12 +45,14 @@ export const MSG = {
   BG_REGION_RESULT: "bg:regionResult",
   BG_RECORD_DONE: "bg:recordDone",
   BG_RECORD_ERROR: "bg:recordError",
+  BG_COUNTDOWN: "bg:countdown",
 
   PAGE_PING: "page:ping",
   PAGE_SELECT_REGION: "page:selectRegion",
   PAGE_START_CAPTURE: "page:startCapture",
   PAGE_CANCEL: "page:cancel",
   PAGE_HUD: "page:hud",
+  PAGE_COUNTDOWN: "page:countdown",
 
   REC_START: "rec:start",
   REC_STOP: "rec:stop",
@@ -121,6 +123,14 @@ export interface RecStartPayload {
   title: string;
   /** 框选裁切用的设备像素比，来自被录页面，不再写死 1。 */
   dpr: number;
+  /** 开始前的倒计时秒数，0 表示直接开录。 */
+  countdownSec: number;
+  /** 自动停止秒数，0 表示不自动停止。计时放在 offscreen，避免 service worker 休眠丢定时器。 */
+  autoStopSec: number;
+  /** 视频格式；不受支持时 offscreen 自动回退 WebM。 */
+  format: "webm" | "mp4";
+  /** 停止后直接下载，不打开结果页。 */
+  quickMode: boolean;
 }
 /** offscreen 回给 background 的实际录制参数；用户要求了声音却没拿到音轨时要说明。 */
 export interface RecStartedReply {
@@ -131,6 +141,8 @@ export interface RecStartedReply {
 }
 export interface RecordDonePayload {
   itemId: string;
+  /** 快速模式：offscreen 已经触发下载，后台不再打开结果页。 */
+  quickMode: boolean;
   durationMs: number;
   size: number;
   mime: string;
@@ -152,6 +164,13 @@ export interface HudPayload {
   elapsedMs?: number;
   progress?: CaptureProgressPayload;
   note?: string;
+  /** 录制时是否画点击涟漪，来自设置。 */
+  showClicks?: boolean;
+}
+
+/** 倒计时的一次跳动；secondsLeft <= 0 表示「开始」。 */
+export interface CountdownPayload {
+  secondsLeft: number;
 }
 
 export type SessionState = "idle" | "selecting" | "capturing" | "recording" | "paused";

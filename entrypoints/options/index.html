@@ -80,6 +80,38 @@
               <button type="button" data-value="60">60fps</button>
             </span>
           </div>
+          <div class="opt-row">
+            <span class="label">开始倒计时<span class="sub">给手离开键盘留 3 秒</span></span>
+            <span class="opt-choices" data-key="countdownSec">
+              <button type="button" data-value="0">关</button>
+              <button type="button" data-value="3">3 秒</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">自动停止<span class="sub">长时间录制忘了停时自动收尾</span></span>
+            <span class="opt-choices" data-key="autoStopMin">
+              <button type="button" data-value="0">关</button>
+              <button type="button" data-value="5">5 分钟</button>
+              <button type="button" data-value="10">10 分钟</button>
+              <button type="button" data-value="30">30 分钟</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">点击高亮<span class="sub">录制时在点击处画一个涟漪</span></span>
+            <span class="opt-choices" data-key="showClicks">
+              <button type="button" data-value="true">开</button>
+              <button type="button" data-value="false">关</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label"
+              >视频格式<span class="sub" id="formatNote">WebM 兼容性最好；MP4 取决于浏览器支持</span></span
+            >
+            <span class="opt-choices" data-key="videoFormat">
+              <button type="button" data-value="webm">WebM</button>
+              <button type="button" data-value="mp4">MP4</button>
+            </span>
+          </div>
         </div>
       </section>
 
@@ -92,6 +124,13 @@
               <button type="button" data-value="0">不清理</button>
               <button type="button" data-value="7">7 天</button>
               <button type="button" data-value="30">30 天</button>
+            </span>
+          </div>
+          <div class="opt-row">
+            <span class="label">快速模式<span class="sub">录制停止后直接下载，不打开结果页</span></span>
+            <span class="opt-choices" data-key="quickMode">
+              <button type="button" data-value="false">关</button>
+              <button type="button" data-value="true">开</button>
             </span>
           </div>
         </div>

@@ -414,6 +414,10 @@
   font-weight: 500;
   color: var(--label);
 }
+.opt-choices button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .opt-choices button.on {
   background: var(--surface);
   font-weight: 600;
@@ -474,6 +478,17 @@
 }
 .result-head .grow {
   flex: 1;
+}
+.result-head .name-input {
+  min-width: 160px;
+  max-width: 40vw;
+  font: 600 17px/1.3 var(--font);
+  color: var(--label);
+  background: var(--surface);
+  border: 1px solid var(--tint);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  outline: none;
 }
 
 .viewer {
@@ -550,6 +565,71 @@
   padding: 2px 6px;
   border-radius: 5px;
   white-space: nowrap;
+}
+
+/* ============================ 结果页标注 ============================ */
+.annot-bar {
+  padding: 8px 24px;
+  background: var(--surface);
+  border-top: 1px solid var(--separator);
+  flex: none;
+}
+.result-annot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+.annot-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.annot-toolbar button {
+  border: 1px solid var(--separator);
+  background: var(--surface);
+  color: var(--label);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.annot-toolbar button:hover {
+  background: var(--fill);
+}
+.annot-toolbar button.on {
+  background: var(--tint);
+  border-color: var(--tint);
+  color: #fff;
+}
+.annot-toolbar button[data-color] {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 50%;
+}
+.annot-toolbar button[data-color] span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid var(--separator-solid);
+}
+.annot-toolbar button[data-color].on {
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.result-annot-input {
+  position: fixed;
+  z-index: 20;
+  border: 1px solid var(--tint);
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-width: 140px;
+  outline: none;
+  background: #fff;
+  color: var(--label);
 }
 
 .strip {

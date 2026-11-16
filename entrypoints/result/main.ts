@@ -1,12 +1,17 @@
 import "../../src/ui/app.css";
 import { MSG, send } from "../../src/shared/messages";
-import { deleteItem, downloadBlob, getItem, listItems } from "../../src/shared/db";
+import { deleteItem, downloadBlob, getItem, listItems, renameItem } from "../../src/shared/db";
 import { loadSettings, presetConfig } from "../../src/shared/settings";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
 import { renderLongImage } from "../../src/capture/stitch";
+import { ResultAnnotator } from "../../src/capture/annotate-result";
+import { canExportGif, encodeGif } from "../../src/capture/gif";
 import type { StoredItem, ItemSummary } from "../../src/shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const annotator = new ResultAnnotator($("annotBar") as HTMLDivElement, () => buildToolbar());
+let currentDpr = 1;
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 6;
@@ -42,6 +47,39 @@ function notice(message: string): void {
 function setHeader(name: string, meta: string): void {
   $("name").textContent = name;
   $("meta").textContent = meta;
+}
+
+async function beginRename(): Promise<void> {
+  if (!currentItem) return;
+  const label = $("name");
+  const original = label.textContent || "";
+  const input = document.createElement("input");
+  input.className = "name-input";
+  input.value = original;
+  label.replaceWith(input);
+  input.focus();
+  input.select();
+  let settled = false;
+  const commit = async (save: boolean) => {
+    if (settled) return;
+    settled = true;
+    const value = input.value.trim();
+    input.replaceWith(label);
+    if (!save || !value || value === original) return;
+    await renameItem(currentItem!.id, value);
+    setHeader(value, $("meta").textContent || "");
+    notice("已重命名");
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void commit(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      void commit(false);
+    }
+  });
+  input.addEventListener("blur", () => void commit(true));
 }
 
 /* ------------------------------ 全部结果 ------------------------------ */
@@ -172,6 +210,10 @@ async function buildStage(): Promise<void> {
     entry.nw = entry.img.naturalWidth || 800;
     entry.nh = entry.img.naturalHeight || 600;
   }
+  annotator.setImages(
+    images.map((entry) => entry.img),
+    currentDpr,
+  );
   buildToolbar();
   fit();
   host.scrollTo(0, 0);
@@ -189,6 +231,17 @@ function paintCrop(
   label.textContent = `${Math.round(rect.w / scale)} × ${Math.round(rect.h / scale)}`;
 }
 
+function beginAnnotation(): void {
+  if (cropMode) endCrop();
+  annotator.activate();
+  notice("在长图上画箭头、方框或文字，导出时会一起合成进图片");
+}
+
+async function copyComposed(): Promise<void> {
+  const [blob] = await annotator.composite(output);
+  if (blob) await copyToClipboard(blob);
+}
+
 function endCrop(): void {
   cropCleanup?.();
   cropCleanup = null;
@@ -198,6 +251,10 @@ function endCrop(): void {
 
 function beginCrop(): void {
   if (images.length === 0) return;
+  if (annotator.hasAnnotations()) {
+    notice("这张图已有标注，请先下载或清除标注再裁剪");
+    return;
+  }
   if (output.length > 1) notice("超高页分段时只裁剪当前第一段，裁剪后可再单独保存");
   cropMode = true;
   const first = images[0]!;
@@ -341,6 +398,11 @@ function buildToolbar(): void {
 
   const actions = document.createElement("div");
   actions.className = "result-actions";
+  if (annotator.isActive()) {
+    actions.append(button("退出标注", "btn solid", () => annotator.deactivate()));
+  } else {
+    actions.append(button("标注", "btn", beginAnnotation));
+  }
   if (cropMode) {
     actions.append(
       button("应用裁剪", "btn solid", () => void applyCrop()),
@@ -349,10 +411,19 @@ function buildToolbar(): void {
   } else {
     actions.append(button("裁剪", "btn", beginCrop));
   }
-  actions.append(button("复制", "btn", () => void copyToClipboard(output[0]!)));
-  actions.append(button("重截", "btn", () => void send(MSG.UI_CAPTURE, { mode: "full" })));
-  // 一屏只留一个实心蓝主按钮：裁剪态突出「应用裁剪」，否则突出「下载」
-  actions.append(button("下载", cropMode ? "btn" : "btn solid", () => download()));
+  actions.append(button("复制", "btn", () => void copyComposed()));
+  actions.append(
+    button(
+      "重截",
+      "btn",
+      () => void send(MSG.UI_CAPTURE, { mode: currentItem?.region ? "region" : "full" }),
+    ),
+  );
+  actions.append(button("重命名", "btn", () => void beginRename()));
+  // 一屏只留一个实心蓝主按钮：标注 / 裁剪态突出退出动作，否则突出「下载」
+  actions.append(
+    button("下载", annotator.isActive() || cropMode ? "btn" : "btn solid", () => void download()),
+  );
   actions.append(
     button("删除", "btn", () => {
       if (currentItem) void remove(currentItem.id);
@@ -378,6 +449,7 @@ function buildStrip(item: StoredItem): void {
 async function renderImage(item: StoredItem): Promise<void> {
   const settings = await loadSettings();
   const { overlapPx } = presetConfig(settings);
+  currentDpr = item.frames?.[0]?.dpr || 1;
   setHeader(item.name, `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`);
   buildStrip(item);
 
@@ -403,12 +475,15 @@ async function renderImage(item: StoredItem): Promise<void> {
   );
 }
 
-function download(): void {
+async function download(): Promise<void> {
   const base = safeName($("name").textContent || "长卷");
-  output.forEach((blob, index) =>
-    downloadBlob(blob, `${base}${output.length > 1 ? `-${index + 1}` : ""}.png`),
+  const final = await annotator.composite(output);
+  final.forEach((blob, index) =>
+    downloadBlob(blob, `${base}${final.length > 1 ? `-${index + 1}` : ""}.png`),
   );
-  notice(output.length > 1 ? `已导出 ${output.length} 段（超高页面自动分段）` : "已下载到本地");
+  notice(
+    final.length > 1 ? `已导出 ${final.length} 段（超高页面自动分段）` : "已下载到本地（含标注）",
+  );
 }
 
 async function remove(id: string): Promise<void> {
@@ -417,6 +492,21 @@ async function remove(id: string): Promise<void> {
 }
 
 /* ------------------------------ 录制结果 ------------------------------ */
+async function exportGif(item: StoredItem, control: HTMLButtonElement): Promise<void> {
+  if (!canExportGif(item.durationMs ?? 0)) return;
+  control.disabled = true;
+  notice("正在生成 GIF，只取前 30 秒…");
+  try {
+    const blob = await encodeGif(item.blobs[0]!);
+    downloadBlob(blob, `${safeName($("name").textContent || item.name)}.gif`);
+    notice("GIF 已下载（10fps，最长 30 秒）");
+  } catch (error) {
+    notice(`GIF 生成失败：${String(error)}`);
+  } finally {
+    control.disabled = false;
+  }
+}
+
 function renderVideo(item: StoredItem): void {
   currentMode = "video";
   setHeader(item.name, `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`);
@@ -435,18 +525,26 @@ function renderVideo(item: StoredItem): void {
   spacer.className = "spacer";
   const actions = document.createElement("div");
   actions.className = "result-actions";
+  const extension = item.mime.includes("mp4") ? "mp4" : "webm";
   actions.append(
-    button("重录", "btn", () => void send(MSG.UI_RECORD, { source: "tab" })),
+    button("重录", "btn", () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" })),
+    button("重命名", "btn", () => void beginRename()),
     button("删除", "btn", () => void remove(item.id)),
   );
+  const gifButton = button("导出 GIF", "btn", () => void exportGif(item, gifButton));
+  if (!canExportGif(item.durationMs ?? 0)) {
+    gifButton.disabled = true;
+    gifButton.title = "GIF 仅支持 30 秒以内的片段";
+  }
+  actions.append(gifButton);
   toolbar.append(spacer, actions);
   actions.append(
     button("下载", "btn solid", () => {
-      downloadBlob(item.blobs[0]!, `${safeName(item.name)}.webm`);
+      downloadBlob(item.blobs[0]!, `${safeName($("name").textContent || item.name)}.${extension}`);
       notice("已下载到本地");
     }),
   );
-  notice(`${item.width} × ${item.height} · WebM · 保存在本地，到期自动清理`);
+  notice(`${item.width} × ${item.height} · ${extension.toUpperCase()} · 保存在本地，到期自动清理`);
 }
 
 /* ------------------------------ 交互：缩放 / 平移 ------------------------------ */

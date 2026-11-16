@@ -13,6 +13,11 @@ describe("mergeSettings", () => {
       quality: "balanced",
       frameRate: 30,
       retentionDays: 7,
+      countdownSec: 3,
+      autoStopMin: 0,
+      showClicks: true,
+      videoFormat: "webm",
+      quickMode: false,
     });
   });
 
@@ -42,6 +47,17 @@ describe("mergeSettings", () => {
     expect(mergeSettings(DEFAULT_SETTINGS, { frameRate: 60 }).frameRate).toBe(60);
     expect(mergeSettings(DEFAULT_SETTINGS, { frameRate: 120 }).frameRate).toBe(30);
     expect(mergeSettings(DEFAULT_SETTINGS, { frameRate: "60" }).frameRate).toBe(30);
+  });
+
+  it("倒计时、自动停止、点击高亮、格式、快速模式都做白名单校验", () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { countdownSec: 0 }).countdownSec).toBe(0);
+    expect(mergeSettings(DEFAULT_SETTINGS, { countdownSec: 5 }).countdownSec).toBe(3);
+    expect(mergeSettings(DEFAULT_SETTINGS, { autoStopMin: 30 }).autoStopMin).toBe(30);
+    expect(mergeSettings(DEFAULT_SETTINGS, { autoStopMin: 7 }).autoStopMin).toBe(0);
+    expect(mergeSettings(DEFAULT_SETTINGS, { showClicks: false }).showClicks).toBe(false);
+    expect(mergeSettings(DEFAULT_SETTINGS, { videoFormat: "mp4" }).videoFormat).toBe("mp4");
+    expect(mergeSettings(DEFAULT_SETTINGS, { videoFormat: "avi" }).videoFormat).toBe("webm");
+    expect(mergeSettings(DEFAULT_SETTINGS, { quickMode: true }).quickMode).toBe(true);
   });
 
   it("不修改入参", () => {

@@ -32,6 +32,16 @@ export interface Settings {
   frameRate: FrameRate;
   /** 结果保留天数，0 表示不自动清理。 */
   retentionDays: number;
+  /** 开始前倒计时秒数，0 表示不倒计时。 */
+  countdownSec: 0 | 3;
+  /** 自动停止分钟数，0 表示不自动停止。 */
+  autoStopMin: 0 | 5 | 10 | 30;
+  /** 录制时是否画点击涟漪。 */
+  showClicks: boolean;
+  /** 视频格式；mp4 只在浏览器支持时真正生效，否则回退 WebM。 */
+  videoFormat: "webm" | "mp4";
+  /** 快速模式：录制停止后直接下载，不打开结果页。 */
+  quickMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,6 +53,11 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: "balanced",
   frameRate: 30,
   retentionDays: 7,
+  countdownSec: 3,
+  autoStopMin: 0,
+  showClicks: true,
+  videoFormat: "webm",
+  quickMode: false,
 };
 
 /** 三档预设：稳定优先 / 均衡 / 快速。等待是上限，实际由自适应等待提前结束。 */
@@ -126,6 +141,8 @@ export interface StoredItem {
   durationMs?: number;
   size: number;
   mime: string;
+  /** 录制来源，供结果页「重录」沿用原来的来源。 */
+  source?: RecordSource;
 }
 
 /** 弹窗里"最近"列表用的轻量元数据，不读 Blob。 */

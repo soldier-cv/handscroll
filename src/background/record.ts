@@ -100,6 +100,10 @@ export async function beginRecord(
     frameRate: settings.frameRate,
     title: tab.title?.trim() || "未命名页面",
     dpr: dpr || 1,
+    countdownSec: settings.countdownSec,
+    autoStopSec: settings.autoStopMin * 60,
+    format: settings.videoFormat,
+    quickMode: settings.quickMode,
   };
 
   session.state = "recording";
@@ -135,6 +139,7 @@ export async function beginRecord(
     state: "running",
     elapsedMs: 0,
     note: warning ? `${note} · ${warning}` : note,
+    showClicks: settings.showClicks,
   });
   return { started: true };
 }
@@ -198,6 +203,10 @@ export async function finishRecord(payload: RecordDonePayload): Promise<void> {
   const id = payload.itemId;
   resetSession();
   await broadcast();
+  if (payload.quickMode) {
+    // 快速模式：offscreen 已经把文件下载到本地，结果仍留在 IndexedDB 里可在「全部结果」打开。
+    return;
+  }
   await chrome.tabs.create({
     url: chrome.runtime.getURL(`result.html?id=${encodeURIComponent(id)}`),
   });

@@ -1,6 +1,6 @@
 import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
-import { loadSettings, saveSettings } from "../../src/shared/settings";
+import { loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
 import { PRESETS, type Settings } from "../../src/shared/types";
 import {
   UPDATE_ORIGINS,
@@ -103,6 +103,16 @@ async function copyCommand(): Promise<void> {
 
 async function init(): Promise<void> {
   render(await loadSettings());
+  if (!supportsMp4()) {
+    const mp4 = document.querySelector<HTMLButtonElement>(
+      '.opt-choices[data-key="videoFormat"] button[data-value="mp4"]',
+    );
+    if (mp4) {
+      mp4.disabled = true;
+      mp4.title = "当前浏览器不支持 MP4 录制";
+    }
+    $("formatNote").textContent = "当前浏览器不支持 MP4 录制，仍会输出 WebM";
+  }
   const initial = await send<undefined, UpdateStatus>(MSG.UI_UPDATE_STATUS);
   if (initial) renderUpdate(initial);
 
@@ -112,7 +122,12 @@ async function init(): Promise<void> {
       const key = group.dataset.key as keyof Settings | undefined;
       if (!button || !key) return;
       const raw = button.dataset.value!;
-      const value = key === "retentionDays" || key === "frameRate" ? Number(raw) : raw;
+      const numeric =
+        key === "retentionDays" ||
+        key === "frameRate" ||
+        key === "countdownSec" ||
+        key === "autoStopMin";
+      const value = numeric ? Number(raw) : raw;
       render(await saveSettings({ [key]: value } as Partial<Settings>));
     });
   }
