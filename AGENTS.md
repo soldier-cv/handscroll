@@ -2,32 +2,33 @@
 
 ## 0. 定位
 
-纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `D:\project\agent-repo\handscroll`，分支 `main`，远端 `origin`（先自用分发）。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.1 起视觉改 iOS 风格，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.1 起视觉改 iOS 风格，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
 
 ## 1. 运行环境事实
 
 - Node ≥ 22（以 `package.json` 的 `engines` 为准）；版本以 `node -v` 为准，不要写死在文档里。
 - 扩展产物在 `.output/chrome-mv3/`；加载方式 `chrome://extensions` → 开发者模式 → 加载已解压的扩展程序。发版入口 `npm run zip` → `.output/handscroll-<版本>-chrome.zip`。
-- 版本真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + tag，CI 校验三者一致；不要另记一份版本号。
-- 运行时图标只从 `public/icons/` 与 `public/favicon.ico` 进包；仓库根 `favicon.svg` 只给 OpenChamber 项目列表用，不参与打包。`assets/logo/` 是母版与过程稿，**不要**把整个 `assets/` 设为 publicDir。
+- 版本真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者一致；不要另记一份版本号。
+- 运行时图标只从 `public/icons/` 与 `public/favicon.ico` 进包；仓库根 `favicon.ico` 与 `favicon.svg` 供项目列表与离线预览识别，不参与扩展打包。`assets/logo/` 是母版与过程稿，**不要**把整个 `assets/` 设为 publicDir。
 - 生成类型在 `.wxt/`（`npm run prepare` 产出），提交时不入库。
 - 页内脚本 `entrypoints/injected.ts` 是 WXT 的 unlisted script，输出 `injected.js`，由 `chrome.scripting.executeScript({ files: ["injected.js"] })` 按需注入。
-- 更新端点：`http://100.64.0.88:8088/res/handscroll/version.json`（88 服务器 static-deploy 的免鉴权 `/res` 区），版本号唯一真源是**分发 zip 内的 manifest.json**；`tools/ci/publish.py` 产出整包端点，`.woodpecker.yml` 在 tag / manual 时落盘 + smoke。本机可用 `--res <临时目录>` 模拟，不要直接写生产 `/res`。
+- 更新端点：`http://100.64.0.88:8088/res/handscroll/version.json`（88 服务器 static-deploy 的免鉴权 `/res` 区），版本号唯一真源是**分发 zip 内的 manifest.json**；`tools/ci/publish.py` 产出整包端点，`.woodpecker.yml` 在 tag / manual 时落盘 + smoke。本机可用 `--res <临时目录>` 模拟，禁止直接写生产 `/res`。
 - 更新检查的主机权限是 `optional_host_permissions`，默认零网络权限；`chrome.permissions.request` 必须在用户手势里调（设置页「立即检查」按钮），不能放到 background / 页面加载时。
 
 ## 2. 硬规则（违反怎么发现）
 
 1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
-2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线 `align-art.js` 全部齐平。
+2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线全部齐平。
 3. **界面走 iOS 风格**：系统蓝 `#007AFF` 作唯一强调色（主按钮、选中态、链接、选区），其余一律白 / 系统灰分组卡片；录制中用它专属的红色圆点；不做彩色徽章、不做渐变。token 唯一来源是 `src/ui/tokens.css`（`--tint` / `--label*` / `--bg` / `--surface`）。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），只有一处实心蓝主按钮、无杂色。
-4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`。
-5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：页内采集闭环集成验证（真滚动、真抓帧消息、真还原）。
+4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
+5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：`npm test` 跑通相关测试与抓帧状态验证。
+6. **界面不堆需求说明文字（§0.2）**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
 
 ## 3. 开发与验证流程
 
-- 开工先 `git fetch && git pull --ff-only` 拉齐远端（当前无 remote 时跳过）。
+- 开工先 `git fetch origin main && git pull --ff-only origin main` 拉齐远端。
 - 改代码 → `npm run check`（typecheck + lint + format:check + test + build）→ 失败就地修，不允许留红。
-- 改界面后，除了单测，还要用无头 Chrome 截图看一眼 `popup.html` / `options.html` / `result.html?list=1`：起 `python -m http.server 8765 --directory .output/chrome-mv3`，再用 `chrome --headless=new --screenshot=... http://127.0.0.1:8765/popup.html`。（无 chrome API 时页面会显示初始化提示，属正常。）
+- 改界面后，除了单测，还要用无头 Chrome 截图看一眼 `popup.html` / `options.html` / `result.html?list=1`：起 `python3 -m http.server 8765 --directory .output/chrome-mv3`，再用 `google-chrome --headless=new --screenshot=... http://127.0.0.1:8765/popup.html`。（无 chrome API 时页面会显示初始化提示，属正常。）
 - 提交用 Conventional Commits：`<type>(<scope>): 中文描述`，一次提交只干一件事。
 
 ## 4. 已知坑
@@ -47,6 +48,6 @@
 - 2026-11-14：标志定 A · 卷心 · 印（墨印 + 挖空纸带），见 `docs/identity.md`。
 - 2026-11-15：工具链按 npm latest 锁定；因 TS7 无 JS API，lint 选 oxlint。
 - 2026-11-15：录制配置按场景复核（`docs/scenarios.md`）；音频四档、帧率、码率、DPR、HUD 实际配置对齐需求。
-- 2026-11-15：**规则 1 从「不引入任何网络请求」改为「不做云服务」**——禁的是上传用户数据 / 账号 / 同步 / 遥测，放行只读的内网版本查询。按 ZeroOmega 同等方式做本地升级：`/res/handscroll/` 端点 + `optional_host_permissions` 按需授权 + 设置页「更新」分组 + 复制命令 + 重载；未打包扩展不静默自更新。远端 `origin` = `https://github.com/soldier-cv/handscroll.git`。
+- 2026-11-15：**规则 1 从「不引入任何网络请求」改为「不做云服务」**：禁的是上传用户数据 / 账号 / 同步 / 遥测，放行只读的内网版本查询。采用本地端点方式做升级：`/res/handscroll/` 端点 + `optional_host_permissions` 按需授权 + 设置页「更新」分组 + 复制命令 + 重载；未打包扩展不静默自更新。远端 `origin` = `https://github.com/soldier-cv/handscroll.git`。
 - 2026-11-16：**视觉方向从「C · 素墨一印」改为 iOS 风格**（系统蓝唯一强调色、分组圆角卡片、SF 字体栈），规则 3 同步改写；结果页从 520px 窄栏改为铺满标签页 + 可缩放查看器；**移除全局快捷键**（规则 2 之外的用途一并删）；框选消息流重做为 `page:ping` 握手 + `bg:regionResult` 回传，覆盖层改常驻复用，录制时 HUD 不再拦截页面点击 / 滚轮。发版 `v1.1.0`。
 - 2026-11-16：**标注分两处**——录制中实时标注进视频，长图标注只在结果页成图上做；不做实时模糊（只遮视觉不删数据），不做视频剪辑（剪映的事）。新增点击高亮、倒计时 / 自动停止、重命名、MP4 运行时探测、GIF（≤30s）、快速模式；倒计时 / 自动停止定时器放 offscreen 规避 SW 休眠。发版 `v1.2.0`。

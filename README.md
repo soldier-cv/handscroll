@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.1.0-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.0-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.1.0-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.1.0-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.0-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 以后若有内网分发地址，把本地路径换成 `iwr <地址> -OutFile "$env:TEMP\hs.zip"` 再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -135,7 +135,7 @@ handscroll/
 
 ```bash
 npm run zip
-python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.1.0-chrome.zip \
+python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.2.0-chrome.zip \
   --notes-file CHANGELOG.md --install-file tools/ci/INSTALL.md
 ```
 
