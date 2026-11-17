@@ -4,6 +4,17 @@
 
 ## Unreleased
 
+## v1.2.1 - 2026-11-17
+
+### Changed
+
+- **界面重做为 Material Design 3**：以 role token 体系替换 iOS 风格，主色靛蓝 `#3B5BDB`、第三色朱砂 `#9C4145`；弹窗与设置页统一采用 M3 分段按钮、chip、pill 按钮、16/28px 圆角与 type scale。`src/ui/tokens.css` 仍是唯一色值来源，旧 token 名降级为兼容别名。
+- 静态预览产物放在 `tools/preview/m3-popup.html` 与 `tools/preview/m3-settings.html`，并已发布到 static-deploy 供评审。
+
+### Fixed
+
+- 复核了 v1.2.0 分发包：service worker 正常启动、弹窗 / 设置 / 结果三页在 Chrome 157 下均可打开且无 console 报错；用真实浏览器重新加载新构建再次确认。
+
 ## v1.2.0 - 2026-11-16
 
 ### Added
