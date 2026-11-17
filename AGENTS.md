@@ -19,7 +19,7 @@
 
 1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
 2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线全部齐平。
-3. **界面走 Material Design 3**：色调系统（role token）而非散落色值，主色靛蓝 `#3B5BDB`、第三色朱砂 `#9C4145`（只用于录制 / 破坏性），表面用带靛蓝倾向的分层灰 `--surface-container*`，形状用 `--sh-*` 圆角（按钮全圆角、卡片 16px、容器 28px），字体走 M3 type scale（Roboto / 系统中文字体栈）。token 唯一来源是 `src/ui/tokens.css`，旧名（`--tint` / `--label*` / `--bg` / `--surface` 等）只是兼容别名，统一映射到 M3 角色；不要新增散落的十六进制色值。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），同一套 role token、无杂色、无渐变。
+3. **界面走 Material Design 3**：色调系统（role token）而非散落色值，主色靛蓝 `#3B5BDB`、第三色朱砂 `#9C4145`（只用于录制 / 破坏性），表面用带靛蓝倾向的分层灰 `--surface-container*`，形状用 `--sh-*` 圆角（按钮全圆角、卡片 16px、容器 28px），字体走 M3 type scale（Roboto / 系统中文字体栈）。token 唯一来源是 `src/ui/tokens.css`，旧名（`--tint` / `--label*` / `--bg` / `--surface` 等）只是兼容别名，统一映射到 M3 角色；不要新增散落的十六进制色值。**色彩克制：同一屏上可见的彩色不超过 2 种——主蓝 + 录制红，tonal 淡蓝算主色的容器色；缩略图、状态小点、页脚装饰一律用中性 `--surface-container*` / `--outline`，不各自引入新色。token 里定义了角色不等于界面上都要用出来。**检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），同一套 role token、无杂色、无渐变、无第三种彩色。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
 5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：`npm test` 跑通相关测试与抓帧状态验证。
 6. **界面不堆需求说明文字（§0.2）**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
