@@ -286,7 +286,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--outline);
+  background: var(--success);
 }
 .warn {
   margin: 0;
@@ -316,7 +316,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--error);
+  background: var(--tertiary);
   animation: pulse 1.6s ease-in-out infinite;
 }
 .status-head .rec-dot.paused {
