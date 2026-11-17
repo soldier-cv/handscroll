@@ -9,24 +9,44 @@
   <body>
     <div class="app" id="app">
       <header class="brand">
-        <img src="/icons/icon32.png" alt="" />
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40">
+            <rect x="10" y="3" width="20" height="34" rx="4" fill="currentColor" />
+            <rect x="7" y="3" width="26" height="5" rx="2.5" fill="currentColor" opacity=".72" />
+            <rect x="7" y="32" width="26" height="5" rx="2.5" fill="currentColor" opacity=".72" />
+            <path d="M14 15h12M14 21h12M14 27h8" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </span>
         <span class="brand-name">长卷</span>
-        <span class="version">1.2</span>
+        <span class="version">1.2.1</span>
         <span class="spacer"></span>
-        <button class="text-btn" id="settings" type="button">设置</button>
+        <button class="icon-btn" id="settings" type="button" aria-label="设置" title="设置">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"
+            />
+          </svg>
+        </button>
       </header>
 
       <div class="segmented" id="scope" role="tablist" aria-label="范围">
-        <button type="button" data-mode="full" class="on" aria-pressed="true">整页</button>
-        <button type="button" data-mode="region" aria-pressed="false">框选</button>
+        <button type="button" data-mode="full" class="on" aria-pressed="true">
+          <svg class="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>整页
+        </button>
+        <button type="button" data-mode="region" aria-pressed="false">
+          <svg class="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>框选
+        </button>
       </div>
       <p class="hint" id="scopeHint" hidden>点任一动作后，在页面上拖一个框</p>
 
+      <p class="warn" id="notice" hidden></p>
+
       <section id="idleView">
-        <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
           <button class="action primary" id="doCapture" type="button">
             <span class="glyph">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
                 <rect x="4" y="3" width="16" height="18" rx="3" />
                 <path d="M8 8h8M8 12h8M8 16h5" />
               </svg>
@@ -35,10 +55,11 @@
               <span class="title" id="captureTitle">长截图</span>
               <span class="desc" id="captureDesc">自动滚到底，拼成一张</span>
             </span>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
           </button>
           <button class="action secondary" id="doRecord" type="button">
             <span class="glyph">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
                 <rect x="3" y="6" width="13" height="12" rx="3" />
                 <path d="M16 10.5l4-2.5v8l-4-2.5" />
               </svg>
@@ -47,6 +68,7 @@
               <span class="title" id="recordTitle">录制</span>
               <span class="desc" id="recordDesc">本标签页 · 含声音</span>
             </span>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         </div>
 
@@ -74,8 +96,6 @@
           <span class="mono" id="recordSize" style="margin-left: auto; color: var(--label-3)"></span>
         </div>
       </section>
-
-      <p class="warn" id="notice" hidden></p>
 
       <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
     </div>

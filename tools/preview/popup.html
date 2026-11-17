@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>长卷 · 弹窗预览</title>
+    <style>
+      :root {
+        --paper: #faf9f6;
+        --surface: #ffffff;
+        --sunk: #f2f0ea;
+        --ink: #1b2430;
+        --ink2: #4c5766;
+        --ink3: #939ba7;
+        --line: #e7e3da;
+        --line-strong: #d7d2c7;
+        --accent: #3355d8;
+        --accent-hover: #2846c0;
+        --accent-soft: #e9edfb;
+        --seal: #d9483f;
+        --ok: #2f9c70;
+        --r-s: 8px;
+        --r: 12px;
+        --r-l: 16px;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --mono: ui-monospace, "SF Mono", Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font: 13px/1.5 var(--sans);
+        color: var(--ink);
+        background: #edebe5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .stage {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 32px 12px;
+      }
+      .caption {
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8b8f98;
+        font-weight: 600;
+      }
+      .popup {
+        width: 360px;
+        max-width: 100%;
+        background: var(--paper);
+        border: 1px solid var(--line-strong);
+        border-radius: 20px;
+        box-shadow:
+          0 24px 60px -0.2s rgba(27, 36, 48, 0.22),
+          0 4px 12px rgba(27, 36, 48, 0.08);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      /* brand */
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 30px;
+      }
+      .brand .mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        display: block;
+        flex: none;
+      }
+      .brand .name {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+      }
+      .brand .ver {
+        font: 600 10px/1 var(--mono);
+        color: var(--ink3);
+        background: var(--sunk);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 7px;
+      }
+      .brand .spacer {
+        flex: 1;
+      }
+      .link {
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 9px;
+        border-radius: 8px;
+      }
+      .link:hover {
+        background: var(--accent-soft);
+      }
+
+      /* segmented */
+      .scope {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 3px;
+        background: var(--sunk);
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        padding: 3px;
+      }
+      .scope button {
+        border: 0;
+        background: none;
+        border-radius: 8px;
+        padding: 7px 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink2);
+      }
+      .scope button.on {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow:
+          0 1px 3px rgba(27, 36, 48, 0.1),
+          0 1px 1px rgba(27, 36, 48, 0.05);
+      }
+      .hint {
+        margin: -4px 2px 0;
+        font-size: 12px;
+        color: var(--ink3);
+      }
+
+      /* actions */
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .action {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        text-align: left;
+        padding: 12px;
+        border-radius: var(--r-l);
+        border: 1px solid var(--line);
+        background: var(--surface);
+        min-height: 64px;
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
+      }
+      .action:hover {
+        box-shadow: 0 6px 16px rgba(27, 36, 48, 0.08);
+      }
+      .action:active {
+        transform: scale(0.99);
+      }
+      .action .glyph {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        flex: none;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .action .glyph svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .action .body {
+        flex: 1;
+        min-width: 0;
+      }
+      .action .title {
+        display: block;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .action .desc {
+        display: block;
+        font-size: 12px;
+        color: var(--ink3);
+        margin-top: 2px;
+      }
+      .action .chev {
+        width: 16px;
+        height: 16px;
+        stroke: var(--ink3);
+        stroke-width: 2;
+        fill: none;
+        flex: none;
+      }
+      .action.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        box-shadow: 0 6px 16px rgba(51, 85, 216, 0.26);
+      }
+      .action.primary .glyph {
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+      }
+      .action.primary .title {
+        color: #fff;
+      }
+      .action.primary .desc {
+        color: rgba(255, 255, 255, 0.82);
+      }
+      .action.primary .chev {
+        stroke: rgba(255, 255, 255, 0.7);
+      }
+      .action.primary:hover {
+        background: var(--accent-hover);
+      }
+
+      /* recent */
+      .sechead {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 0 2px;
+      }
+      .sechead .t {
+        font: 700 12px/1 var(--sans);
+        letter-spacing: 0.06em;
+        color: var(--ink2);
+      }
+      .sechead .t b {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .sechead .link {
+        font-size: 12px;
+        padding: 2px 4px;
+      }
+      .recent {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r-l);
+        overflow: hidden;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .row .thumb {
+        width: 40px;
+        height: 30px;
+        border-radius: 7px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font: 700 10px/1 var(--mono);
+        color: #fff;
+      }
+      .thumb.a {
+        background: #4b6bd8;
+      }
+      .thumb.b {
+        background: #c9603f;
+      }
+      .thumb.c {
+        background: #3f8d78;
+      }
+      .row .name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .row .meta {
+        font: 500 11px/1 var(--mono);
+        color: var(--ink3);
+        white-space: nowrap;
+      }
+
+      /* footer */
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--ink3);
+        font-size: 11px;
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      .foot .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 0 3px rgba(47, 156, 112, 0.14);
+      }
+      .notice {
+        font-size: 12px;
+        color: var(--seal);
+        background: #fcefee;
+        border: 1px solid #f2d4d1;
+        border-radius: var(--r-s);
+        padding: 9px 11px;
+        margin: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="caption">弹窗 · Popup</div>
+      <div class="popup">
+        <header class="brand">
+          <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+            <rect x="10" y="3" width="20" height="34" rx="4" fill="#3355D8" />
+            <rect x="7" y="3" width="26" height="5" rx="2.5" fill="#2946B4" />
+            <rect x="7" y="32" width="26" height="5" rx="2.5" fill="#2946B4" />
+            <path d="M14 15h12M14 21h12M14 27h8" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="name">长卷</span>
+          <span class="ver">1.2</span>
+          <span class="spacer"></span>
+          <button class="link" type="button">设置</button>
+        </header>
+
+        <div class="scope" role="tablist" aria-label="范围">
+          <button type="button" class="on" aria-pressed="true" data-mode="full">整页</button>
+          <button type="button" aria-pressed="false" data-mode="region">框选</button>
+        </div>
+        <p class="hint" id="scopeHint" hidden>点任一动作后，在页面上拖一个框</p>
+
+        <p class="notice" id="notice" hidden></p>
+
+        <div class="actions">
+          <button class="action primary" type="button">
+            <span class="glyph"
+              ><svg viewBox="0 0 24 24">
+                <rect x="4" y="3" width="16" height="18" rx="3" />
+                <path d="M8 8h8M8 12h8M8 16h5" /></svg
+            ></span>
+            <span class="body"
+              ><span class="title" id="captureTitle">长截图</span
+              ><span class="desc" id="captureDesc">自动滚到底，拼成一张</span></span
+            >
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <button class="action" type="button">
+            <span class="glyph"
+              ><svg viewBox="0 0 24 24">
+                <rect x="3" y="6" width="13" height="12" rx="3" />
+                <path d="M16 10.5l4-2.5v8l-4-2.5" /></svg
+            ></span>
+            <span class="body"
+              ><span class="title" id="recordTitle">录制</span
+              ><span class="desc" id="recordDesc">本标签页 · 含声音</span></span
+            >
+            <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        </div>
+
+        <div class="sechead">
+          <span class="t">最近 <b id="recentCount">3</b></span
+          ><button class="link" type="button">全部</button>
+        </div>
+        <div class="recent">
+          <div class="row">
+            <span class="thumb a">图</span><span class="name">产品文档 · 完整页</span
+            ><span class="meta">1440 × 9820</span>
+          </div>
+          <div class="row">
+            <span class="thumb b">片</span><span class="name">功能演示录制</span
+            ><span class="meta">02:14 · 18.4 MB</span>
+          </div>
+          <div class="row">
+            <span class="thumb c">图</span><span class="name">issue 复现</span><span class="meta">1280 × 1740</span>
+          </div>
+        </div>
+
+        <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
+      </div>
+    </div>
+    <script>
+      const scope = document.querySelector(".scope");
+      scope.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        for (const x of scope.querySelectorAll("button")) {
+          const on = x === b;
+          x.classList.toggle("on", on);
+          x.setAttribute("aria-pressed", String(on));
+        }
+        const region = b.dataset.mode === "region";
+        document.getElementById("scopeHint").hidden = !region;
+        document.getElementById("captureTitle").textContent = region ? "框选长截图" : "长截图";
+        document.getElementById("captureDesc").textContent = region ? "从框顶滚到页面底部" : "自动滚到底，拼成一张";
+        document.getElementById("recordTitle").textContent = region ? "框选录制" : "录制";
+        document.getElementById("recordDesc").textContent = region ? "只录框内这一块" : "本标签页 · 含声音";
+        document.getElementById("recentCount").textContent = region ? "2" : "3";
+      });
+    </script>
+  </body>
+</html>

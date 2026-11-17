@@ -2,7 +2,7 @@
 
 ## 0. 定位
 
-纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.1 起视觉改 iOS 风格，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
 
 ## 1. 运行环境事实
 
@@ -19,7 +19,7 @@
 
 1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
 2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线全部齐平。
-3. **界面走 iOS 风格**：系统蓝 `#007AFF` 作唯一强调色（主按钮、选中态、链接、选区），其余一律白 / 系统灰分组卡片；录制中用它专属的红色圆点；不做彩色徽章、不做渐变。token 唯一来源是 `src/ui/tokens.css`（`--tint` / `--label*` / `--bg` / `--surface`）。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），只有一处实心蓝主按钮、无杂色。
+3. **界面走 Material Design 3**：色调系统（role token）而非散落色值，主色靛蓝 `#3B5BDB`、第三色朱砂 `#9C4145`（只用于录制 / 破坏性），表面用带靛蓝倾向的分层灰 `--surface-container*`，形状用 `--sh-*` 圆角（按钮全圆角、卡片 16px、容器 28px），字体走 M3 type scale（Roboto / 系统中文字体栈）。token 唯一来源是 `src/ui/tokens.css`，旧名（`--tint` / `--label*` / `--bg` / `--surface` 等）只是兼容别名，统一映射到 M3 角色；不要新增散落的十六进制色值。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），同一套 role token、无杂色、无渐变。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
 5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：`npm test` 跑通相关测试与抓帧状态验证。
 6. **界面不堆需求说明文字（§0.2）**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
@@ -51,3 +51,4 @@
 - 2026-11-15：**规则 1 从「不引入任何网络请求」改为「不做云服务」**：禁的是上传用户数据 / 账号 / 同步 / 遥测，放行只读的内网版本查询。采用本地端点方式做升级：`/res/handscroll/` 端点 + `optional_host_permissions` 按需授权 + 设置页「更新」分组 + 复制命令 + 重载；未打包扩展不静默自更新。远端 `origin` = `https://github.com/soldier-cv/handscroll.git`。
 - 2026-11-16：**视觉方向从「C · 素墨一印」改为 iOS 风格**（系统蓝唯一强调色、分组圆角卡片、SF 字体栈），规则 3 同步改写；结果页从 520px 窄栏改为铺满标签页 + 可缩放查看器；**移除全局快捷键**（规则 2 之外的用途一并删）；框选消息流重做为 `page:ping` 握手 + `bg:regionResult` 回传，覆盖层改常驻复用，录制时 HUD 不再拦截页面点击 / 滚轮。发版 `v1.1.0`。
 - 2026-11-16：**标注分两处**——录制中实时标注进视频，长图标注只在结果页成图上做；不做实时模糊（只遮视觉不删数据），不做视频剪辑（剪映的事）。新增点击高亮、倒计时 / 自动停止、重命名、MP4 运行时探测、GIF（≤30s）、快速模式；倒计时 / 自动停止定时器放 offscreen 规避 SW 休眠。发版 `v1.2.0`。
+- 2026-11-17：**视觉方向从 iOS 风格改为 Material Design 3**（用户选定），规则 3 同步改写。靛蓝 `--primary` + 朱砂 `--tertiary`，M3 role token 与形状 / 字体比例；token 仍集中在 `src/ui/tokens.css`，旧名降级为兼容别名。弹窗与设置页同步重做，静态预览在 `tools/preview/m3-*.html`。发版 `v1.2.1`（仅补丁级，不跳 minor）。

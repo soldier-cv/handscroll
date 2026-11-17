@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>长卷 · 设置预览</title>
+    <style>
+      :root {
+        --paper: #faf9f6;
+        --surface: #ffffff;
+        --sunk: #f2f0ea;
+        --ink: #1b2430;
+        --ink2: #4c5766;
+        --ink3: #939ba7;
+        --line: #e7e3da;
+        --line-strong: #d7d2c7;
+        --accent: #3355d8;
+        --accent-hover: #2846c0;
+        --accent-soft: #e9edfb;
+        --seal: #d9483f;
+        --ok: #2f9c70;
+        --r-s: 8px;
+        --r: 12px;
+        --r-l: 16px;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --serif: "Songti SC", "STSong", "SimSun", Georgia, serif;
+        --mono: ui-monospace, "SF Mono", Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font: 13px/1.5 var(--sans);
+        color: var(--ink);
+        background: var(--paper);
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 44px 24px 64px;
+      }
+      .page-head {
+        margin-bottom: 30px;
+        display: flex;
+        align-items: flex-end;
+        gap: 16px;
+      }
+      .page-head .mark {
+        width: 46px;
+        height: 46px;
+        border-radius: 13px;
+        flex: none;
+      }
+      .page-head h1 {
+        font: 700 30px/1.1 var(--serif);
+        letter-spacing: 2px;
+        margin: 0 0 6px;
+        color: var(--ink);
+      }
+      .page-head p {
+        margin: 0;
+        color: var(--ink3);
+        font-size: 12.5px;
+      }
+      .sec {
+        margin-top: 26px;
+      }
+      .sec > h2 {
+        font: 700 12px/1 var(--sans);
+        letter-spacing: 0.14em;
+        color: var(--accent);
+        margin: 0 0 10px 4px;
+        text-transform: uppercase;
+      }
+      .group {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r-l);
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(27, 36, 48, 0.03);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 13px 18px;
+        border-bottom: 1px solid var(--line);
+        min-height: 56px;
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .label {
+        flex: 1;
+        min-width: 0;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .sub {
+        display: block;
+        font-size: 11.5px;
+        color: var(--ink3);
+        font-weight: 400;
+        margin-top: 3px;
+      }
+      .choices {
+        display: flex;
+        gap: 3px;
+        flex: none;
+        background: var(--sunk);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 3px;
+      }
+      .choices button {
+        border: 0;
+        background: none;
+        border-radius: 7px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink2);
+        white-space: nowrap;
+      }
+      .choices button:hover {
+        color: var(--ink);
+      }
+      .choices button.on {
+        background: var(--surface);
+        color: var(--accent);
+        box-shadow: 0 1px 3px rgba(27, 36, 48, 0.1);
+      }
+      .value {
+        font: 600 12px/1 var(--mono);
+        color: var(--ink2);
+        background: var(--sunk);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 7px 10px;
+      }
+      .btn {
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: 9px;
+        padding: 8px 14px;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--sunk);
+      }
+      .btn.solid {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .btn.solid:hover {
+        background: var(--accent-hover);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .code {
+        font: 500 12px/1.7 var(--mono);
+        color: var(--ink2);
+        background: var(--sunk);
+        border: 1px solid var(--line);
+        border-radius: var(--r-s);
+        padding: 11px 13px;
+        white-space: pre-wrap;
+        word-break: break-all;
+        user-select: all;
+      }
+      .update-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--ink2);
+      }
+      .update-state .pip {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ok);
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--ink3);
+        font-size: 11px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-top: 32px;
+      }
+      .foot .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 0 3px rgba(47, 156, 112, 0.14);
+      }
+      .notice {
+        font-size: 12px;
+        color: var(--seal);
+        background: #fcefee;
+        border: 1px solid #f2d4d1;
+        border-radius: var(--r-s);
+        padding: 10px 12px;
+        margin-top: 14px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 640px) {
+        .wrap {
+          padding: 28px 14px 48px;
+        }
+        .page-head h1 {
+          font-size: 26px;
+        }
+        .row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
+        .choices {
+          width: 100%;
+          overflow: auto;
+        }
+        .choices button {
+          flex: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="page-head">
+        <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+          <rect x="10" y="3" width="20" height="34" rx="4" fill="#3355D8" />
+          <rect x="7" y="3" width="26" height="5" rx="2.5" fill="#2946B4" />
+          <rect x="7" y="32" width="26" height="5" rx="2.5" fill="#2946B4" />
+          <path d="M14 15h12M14 21h12M14 27h8" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <div>
+          <h1>设置</h1>
+          <p>点选即生效，没有保存按钮。设置只存在这台机器上。</p>
+        </div>
+      </header>
+
+      <section class="sec">
+        <h2>长截图</h2>
+        <div class="group">
+          <div class="row">
+            <span class="label">预设<span class="sub">程序自己滚，不用调速度</span></span>
+            <span class="choices" data-key="preset"
+              ><button data-v="stable">稳定优先</button><button data-v="balanced" class="on">均衡</button
+              ><button data-v="fast">快速</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">重叠带<span class="sub">越大越稳，越慢</span></span
+            ><span class="value">80 px</span>
+          </div>
+          <div class="row">
+            <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>
+            <span class="choices" data-key="sticky"
+              ><button data-v="hide" class="on">隐藏</button><button data-v="keep">保留</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">超高页<span class="sub">超过单张上限时</span></span>
+            <span class="choices" data-key="overflow"
+              ><button data-v="split" class="on">自动分段</button><button data-v="clip">截到上限</button></span
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>录制</h2>
+        <div class="group">
+          <div class="row">
+            <span class="label">默认来源<span class="sub">屏幕录制会弹出系统选择器</span></span>
+            <span class="choices" data-key="source"
+              ><button data-v="tab" class="on">标签页</button><button data-v="screen">屏幕</button
+              ><button data-v="region">框选</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">音频<span class="sub">屏幕源下「页面声音」= 系统 / 共享标签页音频</span></span>
+            <span class="choices" data-key="audio"
+              ><button data-v="off" class="on">关</button><button data-v="tab">页面声音</button
+              ><button data-v="mic">麦克风</button><button data-v="mix">混音</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">清晰度<span class="sub">只改码率：2 / 4 / 8 Mbps</span></span>
+            <span class="choices" data-key="quality"
+              ><button data-v="compact">省空间</button><button data-v="balanced" class="on">均衡</button
+              ><button data-v="sharp">清晰</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">帧率<span class="sub">标签页源跟随页面，屏幕源与框选按此值</span></span>
+            <span class="choices" data-key="fps"
+              ><button data-v="30" class="on">30fps</button><button data-v="60">60fps</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">开始倒计时<span class="sub">给手离开键盘留 3 秒</span></span>
+            <span class="choices" data-key="countdown"
+              ><button data-v="0">关</button><button data-v="3" class="on">3 秒</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">自动停止<span class="sub">长时间录制忘了停时自动收尾</span></span>
+            <span class="choices" data-key="autoStop"
+              ><button data-v="0" class="on">关</button><button data-v="5">5 分钟</button
+              ><button data-v="10">10 分钟</button><button data-v="30">30 分钟</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">点击高亮<span class="sub">录制时在点击处画一个涟漪</span></span>
+            <span class="choices" data-key="clicks"
+              ><button data-v="true" class="on">开</button><button data-v="false">关</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">视频格式<span class="sub">WebM 兼容性最好；MP4 取决于浏览器支持</span></span>
+            <span class="choices" data-key="format"
+              ><button data-v="webm" class="on">WebM</button><button data-v="mp4">MP4</button></span
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>通用</h2>
+        <div class="group">
+          <div class="row">
+            <span class="label">自动清理<span class="sub">结果只存本机，到期自动删</span></span>
+            <span class="choices" data-key="retention"
+              ><button data-v="0">不清理</button><button data-v="7" class="on">7 天</button
+              ><button data-v="30">30 天</button></span
+            >
+          </div>
+          <div class="row">
+            <span class="label">快速模式<span class="sub">录制停止后直接下载，不打开结果页</span></span>
+            <span class="choices" data-key="quick"
+              ><button data-v="false" class="on">关</button><button data-v="true">开</button></span
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>更新</h2>
+        <div class="group">
+          <div class="row">
+            <span class="label"
+              >当前版本<span class="sub">只读地查询内网版本端点</span
+              ><span class="update-state" id="updateState"><span class="pip"></span>已是最新 · v1.2.0</span></span
+            >
+            <button class="btn" id="checkBtn" type="button">立即检查</button>
+          </div>
+          <div class="row" id="cmdRow" hidden>
+            <span class="label">更新命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
+          </div>
+          <div class="row" id="codeRow" hidden>
+            <code class="code"
+              >iwr http://100.64.0.88:8088/res/handscroll/handscroll-release.zip -OutFile "$env:TEMP\hs.zip";
+              Expand-Archive "$env:TEMP\hs.zip" -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force</code
+            >
+          </div>
+          <div class="row" id="actionRow" hidden>
+            <span class="actions"
+              ><button class="btn" type="button">复制更新命令</button><button class="btn" type="button">安装说明</button
+              ><button class="btn solid" type="button">重载扩展</button></span
+            >
+          </div>
+        </div>
+      </section>
+
+      <p class="notice" id="notice" hidden></p>
+      <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
+    </div>
+    <script>
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest(".choices button");
+        if (!b) return;
+        const box = b.closest(".choices");
+        for (const x of box.querySelectorAll("button")) x.classList.toggle("on", x === b);
+      });
+      document.getElementById("checkBtn").addEventListener("click", () => {
+        const s = document.getElementById("updateState");
+        s.innerHTML = '<span class="pip"></span>检查中…';
+        setTimeout(() => {
+          s.innerHTML = '<span class="pip" style="background:var(--accent)"></span>发现 v1.2.0';
+          document.getElementById("cmdRow").hidden = false;
+          document.getElementById("codeRow").hidden = false;
+          document.getElementById("actionRow").hidden = false;
+        }, 600);
+      });
+    </script>
+  </body>
+</html>

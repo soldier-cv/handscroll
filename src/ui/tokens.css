@@ -1,49 +1,95 @@
-/* 长卷 · 设计 token（iOS 风格）。界面色值唯一来源，改配色只改这里。 */
+/* 长卷 · 设计 token（Material 3 色调系统）。界面色值唯一来源，改配色只改这里。 */
 :root {
   color-scheme: light;
 
-  /* iOS 系统色板（浅色） */
-  --bg: #f2f2f7; /* grouped background */
-  --surface: #ffffff; /* card / cell */
-  --surface-2: #f2f2f7; /* inset block */
-  --fill: #e5e5ea; /* segmented 槽 / 填充 */
-  --fill-2: #d1d1d6; /* 把手 / 更深填充 */
-  --separator: rgba(60, 60, 67, 0.16); /* hairline */
-  --separator-solid: #c6c6c8;
-  --label: #1c1c1e; /* 主文字 */
-  --label-2: #3a3a3c; /* 次级文字 */
-  --label-3: #8e8e93; /* 辅助 / 占位 */
-  --tint: #007aff; /* 系统蓝强调色 */
-  --tint-hover: #0071eb;
-  --tint-press: #0062cc;
-  --danger: #ff3b30; /* 录制 / 破坏性 */
-  --success: #34c759;
-  --warning: #ff9500;
-  --canvas: #1c1c1e; /* 预览画心（深） */
-  --on-canvas: #f2f2f7;
+  /* ---- M3 主色：靛蓝 primary + 朱砂 tertiary ---- */
+  --primary: #3b5bdb;
+  --on-primary: #ffffff;
+  --primary-container: #dce3ff;
+  --on-primary-container: #001b6b;
 
-  --radius-sm: 8px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 999px;
+  --secondary: #565e71;
+  --on-secondary: #ffffff;
+  --secondary-container: #dae2f6;
+  --on-secondary-container: #101a38;
 
+  --tertiary: #9c4145;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #ffdadc;
+  --on-tertiary-container: #410008;
+
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #410008;
+
+  /* ---- M3 表面：带靛蓝倾向的分层灰，不靠重阴影 ---- */
+  --surface: #f9f9ff;
+  --surface-dim: #d9d9e0;
+  --surface-bright: #f9f9ff;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f3f3fa;
+  --surface-container: #ededf4;
+  --surface-container-high: #e7e7ee;
+  --surface-container-highest: #e1e1e8;
+
+  --on-surface: #1a1b20;
+  --on-surface-variant: #44474e;
+  --outline: #74777f;
+  --outline-variant: #c4c6d0;
+  --inverse-surface: #30303a;
+  --inverse-on-surface: #f5f5fa;
+
+  --success: #2e7d5b;
+  --warning: #9a6700;
+  --canvas: #1a1b20;
+  --on-canvas: #f5f5fa;
+
+  /* ---- M3 形状 ---- */
+  --sh-xs: 4px;
+  --sh-sm: 8px;
+  --sh-md: 12px;
+  --sh-lg: 16px;
+  --sh-xl: 28px;
+  --sh-full: 999px;
+
+  --radius-sm: var(--sh-sm);
+  --radius: var(--sh-md);
+  --radius-lg: var(--sh-lg);
+  --radius-pill: var(--sh-full);
+
+  /* ---- 字体 ---- */
   --font:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "PingFang SC",
-    "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    Roboto, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+    "PingFang SC", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
-  /* 兼容别名：老组件与内联样式仍可用旧名 */
-  --paper-0: var(--bg);
-  --paper-1: var(--surface);
-  --paper-2: var(--fill);
-  --line: var(--separator-solid);
-  --line-2: var(--fill-2);
-  --ink: var(--label);
-  --ink-2: var(--label-2);
-  --ink-3: var(--label-3);
+  /* ---- 兼容别名：结果页/标注层仍用旧名，统一映射到 M3 角色 ---- */
+  --bg: var(--surface);
+  --surface-2: var(--surface-container-low);
+  --fill: var(--surface-container-high);
+  --fill-2: var(--surface-dim);
+  --separator: rgba(116, 119, 127, 0.28);
+  --separator-solid: var(--outline-variant);
+  --label: var(--on-surface);
+  --label-2: var(--on-surface-variant);
+  --label-3: #6f727a;
+  --tint: var(--primary);
+  --tint-hover: #2f4bc4;
+  --tint-press: #23399e;
+  --danger: var(--error);
+
+  --paper-0: var(--surface);
+  --paper-1: var(--surface-container-lowest);
+  --paper-2: var(--surface-container);
+  --line: var(--outline-variant);
+  --line-2: var(--surface-dim);
+  --ink: var(--on-surface);
+  --ink-2: var(--on-surface-variant);
+  --ink-3: #6f727a;
   --ink-0: var(--canvas);
   --on-ink: var(--on-canvas);
-  --seal: var(--danger);
+  --seal: var(--tertiary);
 }
 
 * {
@@ -57,9 +103,9 @@ body {
 }
 
 body {
-  background: var(--bg);
-  color: var(--label);
-  font: 13px/1.45 var(--font);
+  background: var(--surface);
+  color: var(--on-surface);
+  font: 400 13px/1.45 var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -73,7 +119,7 @@ button {
 
 button:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--tint);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
