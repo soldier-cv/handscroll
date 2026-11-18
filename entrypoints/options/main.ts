@@ -158,7 +158,10 @@ async function init(): Promise<void> {
     const guide = $("updateCommand").dataset.guide || GITEE_RELEASES_PAGE;
     void chrome.tabs.create({ url: guide });
   });
-  $("reloadExtension").addEventListener("click", () => chrome.runtime.reload());
+  $("openExtensions").addEventListener("click", () => {
+    // 不调用 runtime.reload()：那会销毁当前设置页。打开扩展管理页，由人点刷新。
+    void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+  });
 
   onMessages(["update:"], (msg) => {
     renderUpdate(msg.payload as UpdateStatus);

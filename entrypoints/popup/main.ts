@@ -113,6 +113,7 @@ async function start(action: "capture" | "record"): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  $("version").textContent = chrome.runtime.getManifest().version;
   setScope("full");
   for (const button of document.querySelectorAll<HTMLButtonElement>("#scope button")) {
     button.addEventListener("click", () =>

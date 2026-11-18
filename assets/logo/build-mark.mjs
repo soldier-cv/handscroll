@@ -1,10 +1,10 @@
 /**
  * 长卷 · logo 母版生成器
  *
- * 标记是「记录」的 R：一枚空心圆角印框，框内是一笔几何构造的实心 R。
- *   - 印框：外沿 176×176（inset 40），圆角 34，线宽 14，描边不填
- *   - R：竖笔 + 碗 + 斜腿，统一笔画宽度；碗心是真正的挖空，不是白纸遮盖
- *   - 一色一形，16px 下印框仍可见、R 仍读得出「R」
+ * 标记是「记录」的 R：一枚实心圆角方印，R 从印里挖出来。
+ *   - 印身：176×176（inset 40），圆角 40，实心靛蓝
+ *   - R：竖笔 + 碗 + 斜腿，统一笔画宽度，负形挖空；碗心保留靛蓝
+ *   - 一色一形；实心方印在 16px 工具栏上比空心框可靠得多（空心框会细到看不见）
  *
  * 为什么是 R：记录（Record / 存档）。印章本身就是「存下来」的动作。
  * 为什么用靛蓝不用朱砂：靛蓝是 primary 角色色；朱砂是「正在录制」的语义色，
@@ -20,7 +20,7 @@ const DIR = dirname(fileURLToPath(import.meta.url));
 
 const INDIGO = "#3B5BDB";
 const PAPER = "#EDE6D6";
-const SEAL = { inset: 40, radius: 34, stroke: 14 };
+const SEAL = { inset: 40, radius: 40 };
 const LETTER = {
   stem: { x: 76, y: 72, w: 28, h: 112, radius: 2 },
   bowl: { x: 76, y: 72, w: 84, h: 58, radius: 28 },
@@ -44,7 +44,17 @@ function roundRect({ x, y, w, h, radius: r }) {
 }
 
 function sealPath({ inset, radius: r }) {
-  return roundRect({ x: inset + 7, y: inset + 7, w: 256 - 2 * inset - 14, h: 256 - 2 * inset - 14, radius: r });
+  return roundRect({ x: inset, y: inset, w: 256 - 2 * inset, h: 256 - 2 * inset, radius: r });
+}
+
+/** 实心印的 mask：黑 = 挖掉。R 字形挖空，碗心再填回靛蓝。 */
+function sealMask() {
+  const glyph = [roundRect(LETTER.stem), roundRect(LETTER.bowl), LETTER.leg].join(" ");
+  return `<mask id="seal-cut">
+    <rect width="256" height="256" fill="#ffffff"/>
+    <path fill="#000000" d="${glyph}"/>
+    <path fill="#ffffff" d="${roundRect(LETTER.hole)}"/>
+  </mask>`;
 }
 
 /** 碗心必须是挖空：mask 里黑 = 透明，用白色画字形、黑色挖洞。 */
@@ -65,24 +75,22 @@ function letterGroup(color) {
   return `<g mask="url(#r-cut)"><rect width="256" height="256" fill="${color}"/></g>`;
 }
 
-function sealOutline(color) {
-  return `<path fill="none" stroke="${color}" stroke-width="${SEAL.stroke}" d="${sealPath(SEAL)}"/>`;
+function sealFill(color) {
+  return `<path fill="${color}" mask="url(#seal-cut)" d="${sealPath(SEAL)}"/>`;
 }
 
 const svg = (title, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="${title}">
   <title>${title}</title>
   ${letterMask()}
+  ${sealMask()}
   ${body}
 </svg>
 `;
 
 const files = {
   // 主图标：空心印框 + 实心 R。工具栏、扩展管理页、商店都用它。
-  "handscroll-icon.svg": svg(
-    "长卷 handscroll",
-    `${sealOutline(INDIGO)}\n  ${letterGroup(INDIGO)}`,
-  ),
+  "handscroll-icon.svg": svg("长卷 handscroll", sealFill(INDIGO)),
   // 符号：只有字母 R，用于文档、深色底另取 paper 版。
   "handscroll-mark.svg": svg("长卷 符号", letterGroup(INDIGO)),
   "handscroll-mark-paper.svg": svg("长卷 符号（反白）", letterGroup(PAPER)),

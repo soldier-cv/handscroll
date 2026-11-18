@@ -2,7 +2,7 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
-## v1.2.7 - 2026-11-18
+## v1.2.8 - 2026-11-18
 
 ### Added
 
@@ -10,8 +10,14 @@
 
 ### Changed
 
-- **标志改为「空心印框 + 实心 R」**：R 取「记录 / 存档」之意，靛蓝 `--primary` 单色，旧「卷心·印」与竖向卷轴方案弃用。已重出母版 SVG、16–512 PNG、favicon 与横竖组合；朱砂继续只属于录制角标与 HUD（详见 `docs/identity.md` v2.0）。
+- **标志改为「实心方印 + 挖空 R」**：R 取「记录 / 存档」之意，靛蓝 `--primary` 单色；空心印框方案在 16px 工具栏上描边细到看不见，已弃用。旧「卷心·印」与竖向卷轴也弃用。已重出母版 SVG、16–512 PNG、favicon 与横竖组合；朱砂继续只属于录制角标与 HUD（详见 `docs/identity.md` v2.0）。
 - **下载命令加时间戳刷新**：解压后把固定目录里的文件时间戳刷成当前时间，避免 Chrome 因 zip 内的 1980 时间戳不认文件已变；设置页补一条「版本没变就去 chrome://extensions 点刷新」的兜底提示。
+
+### Fixed
+
+- **弹窗版本号硬编码 1.2.2**：版本号写死在 `popup/index.html`，升级后仍显示旧值，误以为没升级。现在从 `chrome.runtime.getManifest().version` 读取。
+- **弹窗头部残留旧标志**：移除了写死的旧图标 SVG，品牌只在工具栏图标上出现一次。
+- **「重载扩展」会关闭设置页**：`chrome.runtime.reload()` 会销毁当前扩展页面。按钮改为「打开扩展管理页」，在新标签打开 `chrome://extensions`，设置页不再突然关闭。
 
 ## v1.2.6 - 2026-11-18
 
