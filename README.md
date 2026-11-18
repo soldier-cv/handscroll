@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.4-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.5-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.2.4-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.4-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.5-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 从 Release 升级时，把本地路径换成设置页给出的下载命令（`iwr <Release 附件地址> -OutFile "$env:TEMP\hs.zip"`）再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -138,7 +138,7 @@ handscroll/
 
 ```bash
 npm run check
-npm run zip          # .output/handscroll-1.2.4-chrome.zip，与 Release 附件同名
+npm run zip          # .output/handscroll-1.2.5-chrome.zip，与 Release 附件同名
 ```
 
 **Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。
@@ -147,7 +147,7 @@ npm run zip          # .output/handscroll-1.2.4-chrome.zip，与 Release 附件�
 
 **浏览器判别**：升级检查会从 `navigator.userAgent` 判别 Chrome / Edge 还是 Firefox，据此从 Release 资产里挑 `-chrome.zip` 或 `-firefox.zip`（优先当前浏览器，没有则退回 Chrome）。目前只发布 Chromium 构建——`chrome.tabCapture` 和 `chrome.offscreen` 是 Chromium 专有 API，Firefox 装得上也不能录制；Firefox 用户因此只会看到「有新版本 + Firefox 适配中」，不会拿到一条装不上的下载命令。状态行会显示判别结果。
 
-**未打包扩展不能改写自身文件**，Windows 版 Chrome 也不允许自助 `.crx` 静默更新，所以升级是「检查版本 → 复制命令 → 人执行 → 重新加载」四步，不是静默自更新。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物一致。
+**未打包扩展不能改写自身文件**，Windows 版 Chrome 也不允许自助 `.crx` 静默更新，所以升级是「检查版本 → 复制命令 → 人执行 → 重新加载」四步，不是静默自更新。注意「重载扩展」只是重新加载**当前**目录里的文件，不会下载或解压新包——必须先执行下载命令把 zip 解压覆盖到 `%LOCALAPPDATA%\handscroll`，再点重载；重载会关闭当前设置页，重新打开即可。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物一致。
 
 固定目录 `%LOCALAPPDATA%\handscroll` 保证扩展 ID 不变，设置与已存结果（IndexedDB）不丢。
 

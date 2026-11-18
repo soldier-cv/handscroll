@@ -38,7 +38,16 @@ async function readStatus(): Promise<UpdateStatus> {
   const base = initialUpdateStatus(currentVersion(), browser);
   // 旧版缓存来自已下线的内网端点；留着会显示一条打不开的下载命令。
   const legacy = `${cached?.guide ?? ""}${cached?.command ?? ""}`.includes("100.64.0.88");
-  return legacy ? base : { ...base, ...cached, current: currentVersion(), browser };
+  const merged: UpdateStatus = legacy
+    ? base
+    : { ...base, ...cached, current: currentVersion(), browser };
+
+  // 扩展文件已被换成新版，但缓存还是升级前那次「有新版本 vX」的结论 ——
+  // 不重算的话，升级后会一直显示「有新版本 v1.2.4（当前 v1.2.4）」。
+  if (merged.state === "available" && merged.remote && !isNewer(merged.remote, merged.current)) {
+    return { ...merged, state: "latest", remote: merged.current, command: null, reason: null };
+  }
+  return merged;
 }
 
 async function writeStatus(next: UpdateStatus): Promise<void> {

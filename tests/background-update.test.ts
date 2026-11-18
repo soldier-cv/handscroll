@@ -193,6 +193,33 @@ describe("background.checkForUpdate", () => {
     expect(status.reason).toBeNull();
   });
 
+  it("升级后缓存里旧的「有新版本」结论要重算成已是最新", async () => {
+    store.set("updateStatus", {
+      state: "available",
+      remote: "v1.0.0",
+      current: "v1.0.0",
+      command: "iwr 旧命令",
+      guide: "https://gitee.com/huaxudong/handscroll/releases",
+      checkedAt: Date.now(),
+      source: "gitee",
+      browser: "chrome",
+    });
+    const status = await updateStatus();
+    expect(status.state).toBe("latest");
+    expect(status.command).toBeNull();
+    expect(status.remote).toBe("v1.0.0");
+  });
+
+  it("缓存里的目标版本比当前还低，也是已是最新", async () => {
+    store.set("updateStatus", {
+      state: "available",
+      remote: "v0.9.0",
+      current: "v0.9.0",
+      checkedAt: Date.now(),
+    });
+    expect((await updateStatus()).state).toBe("latest");
+  });
+
   it("6 小时内复用缓存，不重复发请求", async () => {
     await checkForUpdate(true);
     expect(calls).toHaveLength(1);
