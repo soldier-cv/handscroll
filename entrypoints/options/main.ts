@@ -2,7 +2,7 @@ import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
 import { loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
 import { PRESETS, type Settings } from "../../src/shared/types";
-import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS } from "../../src/shared/update";
+import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS, detectBrowser } from "../../src/shared/update";
 import type { UpdateSource, UpdateStatus } from "../../src/shared/update";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -34,6 +34,11 @@ const SOURCE_TEXT: Record<UpdateSource, string> = {
   page: "GitHub 发布页",
 };
 
+const BROWSER_TEXT: Record<UpdateStatus["browser"], string> = {
+  chrome: "Chrome / Edge",
+  firefox: "Firefox",
+};
+
 function renderUpdate(status: UpdateStatus): void {
   const available = status.state === "available";
   const hasCommand = available && Boolean(status.command);
@@ -42,16 +47,15 @@ function renderUpdate(status: UpdateStatus): void {
   if (status.state === "latest" && status.remote) text += `（${status.remote}）`;
   if (available && status.remote) text = `有新版本 ${status.remote}（当前 ${status.current}）`;
   if (status.source) text += ` · 来源 ${SOURCE_TEXT[status.source]}`;
-  if (status.state === "failed" || status.state === "permission") {
-    text += status.reason ? ` · ${status.reason}` : "";
-  }
+  text += ` · ${BROWSER_TEXT[status.browser] ?? "Chrome / Edge"}`;
+  if (status.reason) text += ` · ${status.reason}`;
   if (status.checkedAt) {
     text += ` · ${new Date(status.checkedAt).toLocaleString("zh-CN", { hour12: false })}`;
   }
   $("updateStatus").textContent = text;
 
   // 没查到版本时仍要给「打开下载页 / 重载扩展」，只是没有命令可复制。
-  const showActions = hasCommand || status.state === "failed" || status.state === "permission";
+  const showActions = available || status.state === "failed" || status.state === "permission";
   $("updateCommandRow").hidden = !hasCommand;
   $("updateCommandBox").hidden = !hasCommand;
   $("updateActions").hidden = !showActions;
@@ -75,6 +79,7 @@ async function checkUpdate(force: boolean): Promise<void> {
         current: `v${chrome.runtime.getManifest().version}`,
         remote: null,
         source: null,
+        browser: detectBrowser(navigator.userAgent),
         command: null,
         guide: GITEE_RELEASES_PAGE,
         notes: "",

@@ -2,6 +2,12 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
+## v1.2.4 - 2026-11-18
+
+### Changed
+
+- **升级检查判别浏览器**：background 用 `navigator.userAgent` 区分 Chrome / Edge 与 Firefox，Release 的资产名按浏览器挑选（`handscroll-<版本>-chrome.zip` / `handscroll-<版本>-firefox.zip`，优先当前浏览器、没有则退回 Chrome）。当前只发布 Chromium 构建，Firefox 用户会看到新版本提示但不给下载命令，并说明「Firefox 适配中」；适配完成后放出 Firefox 资产即可自动生效。状态里也显示判别出的浏览器。
+
 ## v1.2.3 - 2026-11-18
 
 ### Changed

@@ -30,12 +30,23 @@ export const UPDATE_ORIGINS = [
 
 export type UpdateSource = "gitee" | "github" | "page";
 
+/** 当前只发布 Chromium 构建；Firefox 适配完成前，FireFox 用户拿不到可用命令。 */
+export type BrowserKind = "chrome" | "firefox";
+
+/** 用 UA 判别浏览器；getBrowserInfo() 只有 Chromium 有，不能当唯一判据。 */
+export function detectBrowser(userAgent: string): BrowserKind {
+  return /Firefox\//i.test(userAgent) ? "firefox" : "chrome";
+}
+
 /** 从某条渠道解析出来的版本信息；URL 全部由本地的固定仓库拼出，不采信响应里的链接。 */
 export interface ReleaseInfo {
   version: string;
   tag: string;
   notes: string;
   source: UpdateSource;
+  browser: BrowserKind;
+  /** 实际选中的资产名；与当前浏览器不一致时为 true（Firefox 适配前会发生）。 */
+  mismatch: boolean;
   command: string;
   guide: string;
 }
@@ -49,6 +60,8 @@ export interface UpdateStatus {
   remote: string | null;
   /** 给出结论的渠道；镜像落后被 GitHub 复核纠正时会是 github。 */
   source: UpdateSource | null;
+  /** 由 navigator.userAgent 判别，决定用哪个资产。 */
+  browser: BrowserKind;
   command: string | null;
   guide: string;
   notes: string;
@@ -58,12 +71,16 @@ export interface UpdateStatus {
   notifiedVersion: string | null;
 }
 
-export function initialUpdateStatus(current: string): UpdateStatus {
+export function initialUpdateStatus(
+  current: string,
+  browser: BrowserKind = "chrome",
+): UpdateStatus {
   return {
     state: "unknown",
     current,
     remote: null,
     source: null,
+    browser,
     command: null,
     guide: GITEE_RELEASES_PAGE,
     notes: "",
@@ -111,36 +128,75 @@ export function releasePageFor(source: UpdateSource): string {
   return source === "gitee" ? GITEE_RELEASES_PAGE : GITHUB_RELEASES_PAGE;
 }
 
-/** wxt zip 的固定产物名：handscroll-<version>-chrome.zip。 */
-export function assetName(version: string): string {
-  return `handscroll-${version.replace(/^[vV]/, "")}-chrome.zip`;
+/** wxt zip 的产物名：handscroll-<version>-<chrome|firefox>.zip。 */
+export function assetName(version: string, browser: BrowserKind): string {
+  return `handscroll-${version.replace(/^[vV]/, "")}-${browser}.zip`;
 }
 
-/** 下载命令完全由本地常量 + 校验过的 tag 拼出，绝不接响应里的 download_url。 */
-export function buildDownloadCommand(version: string, source: UpdateSource): string {
+const ASSET_RE = /^handscroll-\d+\.\d+\.\d+-(chrome|firefox)\.zip$/;
+
+/**
+ * 从 Release 的 assets 里挑包：优先当前浏览器的，还没有就退回 Chrome（目前只发了 Chromium 版）。
+ * 只认严格匹配的名字，不采信响应里的 download_url，避免被劫持的响应指向任意 exe/zip。
+ */
+export function pickAsset(
+  assets: unknown,
+  version: string,
+  browser: BrowserKind,
+): { name: string; browser: BrowserKind; mismatch: boolean } | null {
+  if (!Array.isArray(assets)) return null;
+  const names = assets
+    .map((item) => {
+      if (typeof item !== "object" || item === null) return "";
+      const name = (item as { name?: unknown }).name;
+      return typeof name === "string" ? name : "";
+    })
+    .filter((name) => ASSET_RE.test(name));
+  if (!names.length) return null;
+
+  const wanted = assetName(version, browser);
+  const fallback = assetName(version, "chrome");
+  const name = names.includes(wanted) ? wanted : fallback;
+  if (!names.includes(name)) return null;
+  const chosen = /-(chrome|firefox)\.zip$/.exec(name)?.[1] as BrowserKind;
+  return { name, browser: chosen, mismatch: chosen !== browser };
+}
+
+/** 下载命令完全由本地常量 + 校验过的 tag / 资产名拼出，绝不接响应里的 download_url。 */
+export function buildDownloadCommand(version: string, source: UpdateSource, name: string): string {
   const base =
     source === "gitee"
       ? `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/download/${version}`
       : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${version}`;
   return (
-    `iwr ${base}/${assetName(version)} -OutFile "$env:TEMP\\hs.zip"; ` +
+    `iwr ${base}/${name} -OutFile "$env:TEMP\\hs.zip"; ` +
     `Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force`
   );
 }
 
 /** 校验 Release API 的 DTO；只读需要的字段，不采信响应里的任何 URL。 */
-export function parseReleaseDto(raw: unknown, source: UpdateSource): ReleaseInfo | null {
+export function parseReleaseDto(
+  raw: unknown,
+  source: UpdateSource,
+  browser: BrowserKind,
+): ReleaseInfo | null {
   if (typeof raw !== "object" || raw === null) return null;
   const value = raw as Record<string, unknown>;
   const version = parseTag(value.tag_name);
   if (!version) return null;
   const notes = typeof value.body === "string" ? value.body.slice(0, 1500) : "";
+  // Release 里暂时还没列资产时，按当前唯一发布的 Chromium 构建兜底。
+  const picked = pickAsset(value.assets, version, browser);
+  const name = picked?.name ?? assetName(version, "chrome");
+  const mismatch = picked ? picked.mismatch : browser !== "chrome";
   return {
     version,
     tag: String(value.tag_name).trim(),
     notes,
     source,
-    command: buildDownloadCommand(version, source),
+    browser,
+    mismatch,
+    command: buildDownloadCommand(version, source, name),
     guide: releasePageFor(source),
   };
 }

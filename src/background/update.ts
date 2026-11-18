@@ -1,5 +1,5 @@
 import { MSG, send } from "../shared/messages";
-import type { ReleaseInfo, UpdateSource, UpdateStatus } from "../shared/update";
+import type { BrowserKind, ReleaseInfo, UpdateSource, UpdateStatus } from "../shared/update";
 import {
   GITEE_LATEST_API,
   GITEE_RELEASES_PAGE,
@@ -7,7 +7,9 @@ import {
   GITHUB_LATEST_PAGE,
   GITHUB_RELEASES_PAGE,
   UPDATE_ORIGINS,
+  assetName,
   buildDownloadCommand,
+  detectBrowser,
   initialUpdateStatus,
   isNewer,
   parseReleaseDto,
@@ -25,13 +27,18 @@ function currentVersion(): string {
   return `v${chrome.runtime.getManifest().version}`;
 }
 
+function currentBrowser(): BrowserKind {
+  return detectBrowser(navigator.userAgent);
+}
+
 async function readStatus(): Promise<UpdateStatus> {
   const stored = await chrome.storage.local.get(STORAGE_KEY);
   const cached = stored[STORAGE_KEY] as Partial<UpdateStatus> | undefined;
-  const base = initialUpdateStatus(currentVersion());
+  const browser = currentBrowser();
+  const base = initialUpdateStatus(currentVersion(), browser);
   // 旧版缓存来自已下线的内网端点；留着会显示一条打不开的下载命令。
   const legacy = `${cached?.guide ?? ""}${cached?.command ?? ""}`.includes("100.64.0.88");
-  return legacy ? base : { ...base, ...cached, current: currentVersion() };
+  return legacy ? base : { ...base, ...cached, current: currentVersion(), browser };
 }
 
 async function writeStatus(next: UpdateStatus): Promise<void> {
@@ -53,6 +60,7 @@ async function fetchRelease(
   url: string,
   source: UpdateSource,
   timeoutMs: number,
+  browser: BrowserKind,
 ): Promise<ReleaseInfo> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -63,7 +71,7 @@ async function fetchRelease(
       headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const info = parseReleaseDto(await response.json(), source);
+    const info = parseReleaseDto(await response.json(), source, browser);
     if (!info) throw new Error("Release 响应格式不对");
     return info;
   } finally {
@@ -72,7 +80,7 @@ async function fetchRelease(
 }
 
 /** 两条 API 都不通时的兜底：只用 HTML 与 302，完全不碰 API 限流。 */
-async function tagFromGithubPage(): Promise<ReleaseInfo> {
+async function tagFromGithubPage(browser: BrowserKind): Promise<ReleaseInfo> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
@@ -84,12 +92,15 @@ async function tagFromGithubPage(): Promise<ReleaseInfo> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const version = parseTagFromReleaseUrl(response.url);
     if (!version) throw new Error("Releases 页面里读不到 tag");
+    const name = assetName(version, "chrome");
     return {
       version,
       tag: version,
       notes: "",
       source: "page",
-      command: buildDownloadCommand(version, "github"),
+      browser,
+      mismatch: browser !== "chrome",
+      command: buildDownloadCommand(version, "github", name),
       guide: GITHUB_RELEASES_PAGE,
     };
   } finally {
@@ -103,11 +114,13 @@ function finish(info: ReleaseInfo, previous: UpdateStatus): UpdateStatus {
     current: currentVersion(),
     remote: info.version,
     source: info.source,
-    command: info.command,
+    browser: info.browser,
+    // Firefox 适配完成前不发命令，免得给一条装不上的下载指令。
+    command: info.mismatch ? null : info.command,
     guide: info.guide,
     notes: info.notes,
     checkedAt: Date.now(),
-    reason: null,
+    reason: info.mismatch ? "当前 Release 只有 Chrome / Edge 版，Firefox 适配中" : null,
     notifiedVersion: previous.notifiedVersion,
   };
 }
@@ -122,6 +135,7 @@ function finish(info: ReleaseInfo, previous: UpdateStatus): UpdateStatus {
  */
 export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
   const previous = await readStatus();
+  const browser = currentBrowser();
   if (!force && previous.checkedAt && Date.now() - previous.checkedAt < CACHE_MS) {
     return previous;
   }
@@ -141,7 +155,7 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
     // 1. Gitee 主通道：国内直连快。
     let gitee: ReleaseInfo | null = null;
     try {
-      gitee = await fetchRelease(GITEE_LATEST_API, "gitee", API_TIMEOUT_MS);
+      gitee = await fetchRelease(GITEE_LATEST_API, "gitee", API_TIMEOUT_MS, browser);
     } catch {
       // 主通道不可用，降级 GitHub。
     }
@@ -158,6 +172,7 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
         GITHUB_LATEST_API,
         "github",
         gitee ? PROBE_TIMEOUT_MS : API_TIMEOUT_MS,
+        browser,
       );
     } catch {
       // 两条 API 都不通时还有页面兜底。
@@ -170,7 +185,7 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
 
     // 3. 两条 API 都没给出可用结果 → Releases 页面兜底。
     if (!gitee && !github) {
-      const next = finish(await tagFromGithubPage(), previous);
+      const next = finish(await tagFromGithubPage(browser), previous);
       await writeStatus(next);
       return next;
     }

@@ -9,8 +9,31 @@ let giteeTag: string | null = "v1.1.0";
 let githubTag: string | null = "v1.1.0";
 let pageTag: string | null = null;
 let calls: string[] = [];
+let firefoxAsset = false;
 
-const dto = (tag: string) => ({ tag_name: tag, body: "版本说明" });
+const CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+const FIREFOX_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0";
+let ua = CHROME_UA;
+
+vi.stubGlobal("navigator", {
+  get userAgent() {
+    return ua;
+  },
+});
+
+const dto = (tag: string) => {
+  const v = tag.replace(/^[vV]/, "");
+  return {
+    tag_name: tag,
+    body: "版本说明",
+    assets: [
+      { name: `handscroll-${v}-chrome.zip` },
+      ...(firefoxAsset ? [{ name: `handscroll-${v}-firefox.zip` }] : []),
+    ],
+  };
+};
 
 vi.stubGlobal("chrome", {
   runtime: {
@@ -52,6 +75,8 @@ beforeEach(() => {
   githubTag = "v1.1.0";
   pageTag = null;
   calls = [];
+  ua = CHROME_UA;
+  firefoxAsset = false;
 });
 
 describe("background.checkForUpdate", () => {
@@ -143,6 +168,29 @@ describe("background.checkForUpdate", () => {
     expect(status.state).toBe("unknown");
     expect(status.command).toBeNull();
     expect(calls).toHaveLength(0);
+  });
+
+  it("状态里记录判别出的浏览器", async () => {
+    const status = await checkForUpdate(true);
+    expect(status.browser).toBe("chrome");
+  });
+
+  it("Firefox 且 Release 只有 Chrome 包 → 报更新但不给命令", async () => {
+    ua = FIREFOX_UA;
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.browser).toBe("firefox");
+    expect(status.command).toBeNull();
+    expect(status.reason).toContain("Firefox");
+  });
+
+  it("Firefox 且有专属包 → 命令指向 firefox 资产", async () => {
+    ua = FIREFOX_UA;
+    firefoxAsset = true;
+    const status = await checkForUpdate(true);
+    expect(status.browser).toBe("firefox");
+    expect(status.command).toContain("handscroll-1.1.0-firefox.zip");
+    expect(status.reason).toBeNull();
   });
 
   it("6 小时内复用缓存，不重复发请求", async () => {
