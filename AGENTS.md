@@ -2,7 +2,7 @@
 
 ## 0. 定位
 
-纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，v1.2.2 按 role 收敛配色，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
 
 ## 1. 运行环境事实
 
@@ -52,3 +52,4 @@
 - 2026-11-16：**视觉方向从「C · 素墨一印」改为 iOS 风格**（系统蓝唯一强调色、分组圆角卡片、SF 字体栈），规则 3 同步改写；结果页从 520px 窄栏改为铺满标签页 + 可缩放查看器；**移除全局快捷键**（规则 2 之外的用途一并删）；框选消息流重做为 `page:ping` 握手 + `bg:regionResult` 回传，覆盖层改常驻复用，录制时 HUD 不再拦截页面点击 / 滚轮。发版 `v1.1.0`。
 - 2026-11-16：**标注分两处**——录制中实时标注进视频，长图标注只在结果页成图上做；不做实时模糊（只遮视觉不删数据），不做视频剪辑（剪映的事）。新增点击高亮、倒计时 / 自动停止、重命名、MP4 运行时探测、GIF（≤30s）、快速模式；倒计时 / 自动停止定时器放 offscreen 规避 SW 休眠。发版 `v1.2.0`。
 - 2026-11-17：**视觉方向从 iOS 风格改为 Material Design 3**（用户选定），规则 3 同步改写。靛蓝 `--primary` + 朱砂 `--tertiary`，M3 role token 与形状 / 字体比例；token 仍集中在 `src/ui/tokens.css`，旧名降级为兼容别名。弹窗与设置页同步重做，静态预览在 `tools/preview/m3-*.html`。发版 `v1.2.1`（仅补丁级，不跳 minor）。
+- 2026-11-18：配色从「数颜色」回归 **M3 role 驱动**：tertiary 朱砂用于录制 / 强调，error 红只给真实错误，`--success` 作自定义状态色，装饰性缩略图一律中性。发版 `v1.2.2`（仅补丁级）。

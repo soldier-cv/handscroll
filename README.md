@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.1-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.2-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.2.1-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.1-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.2-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 以后若有内网分发地址，把本地路径换成 `iwr <地址> -OutFile "$env:TEMP\hs.zip"` 再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -135,7 +135,7 @@ handscroll/
 
 ```bash
 npm run zip
-python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.2.1-chrome.zip \
+python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.2.2-chrome.zip \
   --notes-file CHANGELOG.md --install-file tools/ci/INSTALL.md
 ```
 
@@ -183,4 +183,5 @@ v1.1 起**不再占用全局快捷键**（`chrome.commands` 已移除），统�
 ## 开发规约
 
 见 [`AGENTS.md`](AGENTS.md)。变更记录见 [`CHANGELOG.md`](CHANGELOG.md)，许可证见 [`LICENSE`](LICENSE)。
+
 

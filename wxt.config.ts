@@ -17,7 +17,7 @@ export default defineConfig({
     name: "长卷 · handscroll",
     short_name: "长卷",
     description: "整页长截图、框选长截图与本地录制。所有内容只在你的浏览器里处理，不上传。",
-    version: "1.2.1",
+    version: "1.2.2",
     minimum_chrome_version: "116",
     permissions: [
       "activeTab",

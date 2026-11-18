@@ -401,7 +401,7 @@
           <div class="row">
             <div class="label">
               <span class="l">当前版本</span><span class="s">只读地查询内网版本端点</span
-              ><span class="state" id="updateState"><span class="pip"></span>已是最新 · v1.2.0</span>
+              ><span class="state" id="updateState"><span class="pip"></span>已是最新 · v1.2.2</span>
             </div>
             <button class="btn" id="checkBtn" type="button">立即检查</button>
           </div>
@@ -438,7 +438,7 @@
         const s = document.getElementById("updateState");
         s.innerHTML = '<span class="pip"></span>检查中…';
         setTimeout(() => {
-          s.innerHTML = '<span class="pip" style="background:var(--primary)"></span>发现 v1.2.0';
+          s.innerHTML = '<span class="pip" style="background:var(--primary)"></span>发现 v1.2.2';
           document.getElementById("cmdRow").hidden = false;
           document.getElementById("codeRow").hidden = false;
           document.getElementById("actionRow").hidden = false;
