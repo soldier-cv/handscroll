@@ -4,6 +4,7 @@ import type { Rect, RecordSource } from "../shared/types";
 import { makeId } from "../shared/db";
 import { frameRateNote, qualityNote, resolveAudioPlan } from "../recorder/audio-plan";
 import { loadSettings, recordBitrate } from "../shared/settings";
+import { setRecordingBadge } from "./badge";
 import { activeTab, ensureInjected } from "./capture";
 import { broadcast, fail, resetSession, session } from "./session";
 
@@ -123,6 +124,8 @@ export async function beginRecord(
     await fail(reply?.reason ?? "录制没能开始");
     return { started: false, reason: reply?.reason ?? "录制没能开始" };
   }
+  // 确认真的录上了才亮角标，避免选择器取消 / 系统选择器失败时闪一下。
+  setRecordingBadge(true);
 
   const plan = resolveAudioPlan(source, settings.audio);
   const sourceLabel = source === "screen" ? "整屏" : source === "region" ? "框选" : "标签页";

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · R 印章概念（靛蓝负形）</title>
+  <mask id="r-cut">
+    <rect width="256" height="256" fill="#ffffff" />
+    <g fill="#000000">
+      <rect x="76" y="72" width="28" height="112" />
+      <rect x="76" y="72" width="84" height="58" rx="28" />
+      <path d="M124 126 L176 184 L148 184 L104 140 Z" />
+    </g>
+    <rect x="104" y="96" width="34" height="22" rx="7" fill="#ffffff" />
+  </mask>
+  <rect x="40" y="40" width="176" height="176" rx="40" fill="#3B5BDB" mask="url(#r-cut)" />
+</svg>

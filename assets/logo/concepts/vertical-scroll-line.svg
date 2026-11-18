@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 竖向卷轴概念（裸符号）</title>
+  <!-- 一根纸带、上下两轴，没有胶片孔与网格：一个形只讲一件事 -->
+  <g fill="#221F18">
+    <rect x="44" y="40" width="168" height="24" rx="12" />
+    <rect x="44" y="192" width="168" height="24" rx="12" />
+    <path d="M84 64 H172 V192 H84 Z" />
+    <circle cx="36" cy="52" r="8" />
+    <circle cx="220" cy="52" r="8" />
+    <circle cx="36" cy="204" r="8" />
+    <circle cx="220" cy="204" r="8" />
+  </g>
+</svg>

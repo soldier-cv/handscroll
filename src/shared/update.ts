@@ -170,7 +170,10 @@ export function buildDownloadCommand(version: string, source: UpdateSource, name
       : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${version}`;
   return (
     `iwr ${base}/${name} -OutFile "$env:TEMP\\hs.zip"; ` +
-    `Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force`
+    `Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force; ` +
+    // zip 内文件时间戳是 1980 年，Chrome 有时因此不认文件已变；强制刷新一次。
+    `Get-ChildItem "$env:LOCALAPPDATA\\handscroll" -Recurse -File | ` +
+    `ForEach-Object { $_.LastWriteTime = Get-Date }`
   );
 }
 

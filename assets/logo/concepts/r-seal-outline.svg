@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · R 印章概念（空心印框 + 实心 R）</title>
+  <g fill="none" stroke="#3B5BDB" stroke-width="14">
+    <rect x="47" y="47" width="162" height="162" rx="34" />
+  </g>
+  <g fill="#3B5BDB">
+    <rect x="76" y="72" width="28" height="112" />
+    <rect x="76" y="72" width="84" height="58" rx="28" />
+    <path d="M124 126 L176 184 L148 184 L104 140 Z" />
+  </g>
+  <rect x="104" y="96" width="34" height="22" rx="7" fill="#ffffff" />
+</svg>

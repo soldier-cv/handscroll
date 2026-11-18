@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>长卷 · 竖向卷轴概念（墨印负形）</title>
+  <!-- 沿用现有 176×176 圆角墨印；竖向卷轴从墨里挖空，仍是单色一形 -->
+  <mask id="scroll-cut">
+    <rect width="256" height="256" fill="#ffffff" />
+    <g fill="#000000">
+      <rect x="56" y="56" width="144" height="20" rx="10" />
+      <rect x="56" y="180" width="144" height="20" rx="10" />
+      <path d="M88 76 H168 V180 H88 Z" />
+    </g>
+  </mask>
+  <rect x="40" y="40" width="176" height="176" rx="40" fill="#221F18" mask="url(#scroll-cut)" />
+</svg>

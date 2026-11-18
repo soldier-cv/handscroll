@@ -2,6 +2,17 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
+## v1.2.7 - 2026-11-18
+
+### Added
+
+- 录制时工具栏图标显示朱砂色 `REC` 角标（用 `chrome.action.setBadgeText`，最多 4 字符），完成 / 丢弃 / 失败 / 页面关闭时统一清除。
+
+### Changed
+
+- **标志改为「空心印框 + 实心 R」**：R 取「记录 / 存档」之意，靛蓝 `--primary` 单色，旧「卷心·印」与竖向卷轴方案弃用。已重出母版 SVG、16–512 PNG、favicon 与横竖组合；朱砂继续只属于录制角标与 HUD（详见 `docs/identity.md` v2.0）。
+- **下载命令加时间戳刷新**：解压后把固定目录里的文件时间戳刷成当前时间，避免 Chrome 因 zip 内的 1980 时间戳不认文件已变；设置页补一条「版本没变就去 chrome://extensions 点刷新」的兜底提示。
+
 ## v1.2.6 - 2026-11-18
 
 ### Changed

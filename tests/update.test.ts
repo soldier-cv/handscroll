@@ -113,9 +113,12 @@ describe("下载命令与权限", () => {
   });
 
   it("Gitee 与 GitHub 各用自己的下载域名", () => {
-    expect(buildDownloadCommand("v1.3.0", "gitee", assetName("v1.3.0", "chrome"))).toContain(
+    const gitee = buildDownloadCommand("v1.3.0", "gitee", assetName("v1.3.0", "chrome"));
+    expect(gitee).toContain(
       "https://gitee.com/huaxudong/handscroll/releases/download/v1.3.0/handscroll-1.3.0-chrome.zip",
     );
+    expect(gitee).toContain("Expand-Archive");
+    expect(gitee).toContain("LastWriteTime = Get-Date");
     expect(buildDownloadCommand("v1.3.0", "github", assetName("v1.3.0", "chrome"))).toContain(
       "https://github.com/soldier-cv/handscroll/releases/download/v1.3.0/handscroll-1.3.0-chrome.zip",
     );

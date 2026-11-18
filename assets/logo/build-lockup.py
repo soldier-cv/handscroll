@@ -77,19 +77,25 @@ def union(boxes):
     return (xs0, ys0, xs1, ys1)
 
 
-def seal_markup(icon_path_data: str, left: float, bottom: float, size: float, color: str) -> str:
-    """把 256 栅格里的印（40..216）摆到 left/bottom、边长 size 的位置。"""
+def seal_markup(icon_body: str, left: float, bottom: float, size: float, color: str) -> str:
+    """把 256 栅格里的印（40..216）摆到 left/bottom、边长 size 的位置。
+
+    新版图标是「mask + 空心印框 + 实心 R」，不是单条 path；整段嵌进来，
+    只把靛蓝替换成当前组合需要的颜色（mask 的黑白不参与换色）。
+    """
     scale = size / 176.0
     sx = left - 40 * scale
     sy = bottom + 216 * scale  # 翻转前是 y 向上：216 那条边落在 bottom + size
+    body = icon_body.replace("#3B5BDB", color)
+    indented = "\n".join(f"      {line}" for line in body.splitlines())
     return (
         f'    <g transform="translate({fmt(sx)} {fmt(sy)}) scale({fmt(scale)} {fmt(-scale)})">\n'
-        f'      <path fill="{color}" fill-rule="evenodd" d="{icon_path_data}"/>\n'
+        f"{indented}\n"
         "    </g>"
     )
 
 
-def build(font: TTFont, icon_d: str, layout: str, color: str, title: str) -> str:
+def build(font: TTFont, icon_body: str, layout: str, color: str, title: str) -> str:
     """layout: h / v / word."""
     runs = glyph_runs(font, WORD, TRACKING)
 
@@ -100,12 +106,12 @@ def build(font: TTFont, icon_d: str, layout: str, color: str, title: str) -> str
     if layout == "h":
         seal_bottom = (ty0 + ty1) / 2 - SEAL_SIZE / 2
         seal_left = tx0 - GAP_H - SEAL_SIZE
-        seal = seal_markup(icon_d, seal_left, seal_bottom, SEAL_SIZE, color)
+        seal = seal_markup(icon_body, seal_left, seal_bottom, SEAL_SIZE, color)
         boxes.append((seal_left, seal_bottom, seal_left + SEAL_SIZE, seal_bottom + SEAL_SIZE))
     elif layout == "v":
         seal_bottom = ty1 + GAP_V
         seal_left = (tx0 + tx1) / 2 - SEAL_SIZE / 2
-        seal = seal_markup(icon_d, seal_left, seal_bottom, SEAL_SIZE, color)
+        seal = seal_markup(icon_body, seal_left, seal_bottom, SEAL_SIZE, color)
         boxes.append((seal_left, seal_bottom, seal_left + SEAL_SIZE, seal_bottom + SEAL_SIZE))
     else:
         seal = ""
@@ -152,7 +158,8 @@ def main() -> None:
     font = instantiateVariableFont(font, {"wght": WEIGHT})
 
     icon = (HERE / "handscroll-icon.svg").read_text(encoding="utf-8")
-    icon_d = icon.split(' fill-rule="evenodd" d="', 1)[1].split('"', 1)[0]
+    # 取 <title> 之后、</svg> 之前的整段（mask + 印框 + 字母）
+    icon_body = icon.split("</title>", 1)[1].rsplit("</svg>", 1)[0].strip()
 
     outputs = {}
     for layout, base, title in (
@@ -161,7 +168,7 @@ def main() -> None:
         ("word", "handscroll-wordmark", "长卷 · 字标"),
     ):
         for suffix, color in (("", INK), ("-paper", PAPER)):
-            outputs[f"{base}{suffix}.svg"] = build(font, icon_d, layout, color, title)
+            outputs[f"{base}{suffix}.svg"] = build(font, icon_body, layout, color, title)
 
     for name, content in outputs.items():
         (HERE / name).write_text(content, encoding="utf-8")
