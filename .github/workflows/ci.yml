@@ -1,16 +1,16 @@
-# 长卷 · GitHub Actions CI/发布流水线
+# 长卷 · GitHub Actions CI
 #
-# 与 .woodpecker.yml 分工（project-repo-standards：按交付物分工，不按项目一刀切）：
-#   - GitHub Actions（本流水线）：push/PR/tag v* 跑完整校验（check）；tag v* 时打包并发布 GitHub Release（对外公开产物）
-#   - Woodpecker：tag v* / manual 触发，构建并发布至内网 /res/handscroll/（内网自用分发 + 版本端点）
-# 两者发布目标不同、互不覆盖；版本号统一认 git tag，且严格校验 tag / package.json / 产物 manifest 三处一致。
+# 三条流水线按交付物分工（project-repo-standards）：
+#   - ci.yml（本文件）：push main / PR / 手动 → 只跑 npm run check，不发版
+#   - release.yml：tag v* / 手动 → check + zip → GitHub Release + Gitee 镜像 Release
+#   - sync-gitee.yml：push main → 源码镜像到 Gitee（国内可读仓库）
+# 版本号真源是 package.json + wxt.config.ts 的 manifest.version + git tag，三者必须一致。
 
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -27,43 +27,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - name: 产物清单
-        run: ls -la .output/chrome-mv3
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: check
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+
       - run: npm ci
-      - run: npm run zip
-      - name: 校验 tag / package.json / 产物 manifest 三处版本一致
+
+      # typecheck + lint + format:check + test + build，与本地 npm run check 同一条命令。
+      - name: 全量校验与构建
+        run: npm run check
+
+      - name: 校验构建产物清单
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          PKG="$(node -p "require('./package.json').version")"
-          MANIFEST="$(node -p "require('./.output/chrome-mv3/manifest.json').version")"
-          if [ "$TAG" != "$PKG" ] || [ "$TAG" != "$MANIFEST" ]; then
-            echo "::error::版本不一致 tag=$TAG package.json=$PKG manifest=$MANIFEST"; exit 1
-          fi
-          echo "版本一致: $TAG"
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: .output/*zip
-          generate_release_notes: true
+          test -f .output/chrome-mv3/manifest.json
+          node -e 'const m=require("./.output/chrome-mv3/manifest.json"); if (m.manifest_version !== 3) { console.error("不是 MV3 清单"); process.exit(1); }'

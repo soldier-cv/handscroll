@@ -1,5 +1,5 @@
 import { defineConfig } from "wxt";
-import { UPDATE_ORIGIN } from "./src/shared/update";
+import { UPDATE_ORIGINS } from "./src/shared/update";
 
 /**
  * 长卷 · MV3 构建配置
@@ -17,7 +17,7 @@ export default defineConfig({
     name: "长卷 · handscroll",
     short_name: "长卷",
     description: "整页长截图、框选长截图与本地录制。所有内容只在你的浏览器里处理，不上传。",
-    version: "1.2.2",
+    version: "1.2.3",
     minimum_chrome_version: "116",
     permissions: [
       "activeTab",
@@ -29,7 +29,7 @@ export default defineConfig({
       "unlimitedStorage",
     ],
     host_permissions: [],
-    optional_host_permissions: [`${UPDATE_ORIGIN}/*`],
+    optional_host_permissions: UPDATE_ORIGINS,
     icons: {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

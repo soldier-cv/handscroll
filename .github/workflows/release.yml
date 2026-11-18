@@ -1,0 +1,261 @@
+# 长卷 · 构建与发布
+#
+# 仅 tag v* 或手动触发；普通 push 不发包。
+#   - GitHub Release：公开产物（对外下载主通道）
+#   - Gitee Release：国内高速镜像（客户端 Gitee 优先、GitHub 降级）
+#
+# 版本号的唯一来源是仓库里的 package.json / wxt.config.ts，发版 tag 必须与它们一致。
+# 早先内网 /res 分发端点已完全下线，不再有第二份版本真源。
+
+name: Build and Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      # 版本不一致就硬失败：发一个内容与标签不符的包，会让所有在线用户
+      # 永远收到「已是最新」，比不发版糟糕得多。
+      - name: 解析并校验版本号
+        id: ver
+        run: |
+          set -euo pipefail
+          PKG="$(node -p "require('./package.json').version")"
+          WXT="$(node -e 'const fs=require("fs");const t=fs.readFileSync("wxt.config.ts","utf8");const m=/^\s*version:\s*"([^"]+)"/m.exec(t);if(!m){console.error("wxt.config.ts 里读不到 version");process.exit(1)}console.log(m[1])')"
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            RAW="$GITHUB_REF_NAME"
+            TAG_VER="${RAW#v}"
+            if ! printf '%s' "$TAG_VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::标签 '$RAW' 不是 v<major>.<minor>.<patch> 形式，拒绝发版"
+              exit 1
+            fi
+            if [ "$TAG_VER" != "$PKG" ] || [ "$TAG_VER" != "$WXT" ]; then
+              echo "::error::版本不一致 tag=$TAG_VER package.json=$PKG wxt.config.ts=$WXT"
+              exit 1
+            fi
+            VERSION="$TAG_VER"
+            TAG="$RAW"
+          else
+            # 手动触发没有 tag：以仓库版本为准，并现场造出对应 tag。
+            VERSION="$PKG"
+            TAG="v$VERSION"
+            if [ "$VERSION" != "$WXT" ]; then
+              echo "::error::版本不一致 package.json=$PKG wxt.config.ts=$WXT"
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "版本一致: $VERSION ($TAG)"
+
+      - name: 全量校验与构建
+        run: npm run check
+
+      - name: 打包扩展
+        run: npm run zip
+
+      - name: 校验产物 manifest 版本
+        run: |
+          set -euo pipefail
+          MANIFEST="$(node -p "require('./.output/chrome-mv3/manifest.json').version")"
+          if [ "$MANIFEST" != "${{ steps.ver.outputs.version }}" ]; then
+            echo "::error::产物 manifest 版本 $MANIFEST 与期望 ${{ steps.ver.outputs.version }} 不一致"
+            exit 1
+          fi
+          ZIP="$(find .output -maxdepth 1 -name '*.zip' -print -quit)"
+          if [ -z "$ZIP" ]; then echo "::error::没有找到 zip 产物"; exit 1; fi
+          echo "产物: $ZIP ($(wc -c < "$ZIP") bytes)"
+
+      # Release 说明直接取 CHANGELOG 对应版本那一节；没归档时退回 Unreleased。
+      - name: 准备 Release 说明
+        id: notes
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          NOTES="$(node -e '
+            const fs = require("fs");
+            const want = process.argv[1];
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const heading = /^##\s+(.+?)(?:\s+-.*)?$/;
+            let grab = false;
+            const buf = [];
+            for (const line of lines) {
+              const m = heading.exec(line);
+              if (m) {
+                if (grab) break;
+                grab = m[1].replace(/^v/, "").trim() === want;
+                continue;
+              }
+              if (grab) buf.push(line);
+            }
+            process.stdout.write(buf.join("\n").trim());
+          ' "$VERSION")"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(node -e '
+              const fs = require("fs");
+              const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+              let grab = false;
+              const buf = [];
+              for (const line of lines) {
+                if (/^##\s+/.test(line)) {
+                  if (grab) break;
+                  grab = /^##\s+(?:Unreleased|\[?未发布\]?)/i.test(line);
+                  continue;
+                }
+                if (grab) buf.push(line);
+              }
+              process.stdout.write(buf.join("\n").trim());
+            ')"
+          fi
+          if [ -z "$NOTES" ]; then NOTES="$(git log -1 --pretty=%B | head -c 2000)"; fi
+
+          {
+            echo "## 更新内容"
+            echo
+            echo "$NOTES"
+            echo
+            echo "## 下载"
+            echo
+            echo "| 文件 | 说明 |"
+            echo "| --- | --- |"
+            echo "| \`handscroll-${VERSION}-chrome.zip\` | Chrome / Edge MV3 扩展包；解压到 \`%LOCALAPPDATA%\\handscroll\` 后，在 \`chrome://extensions\` 选「加载已解压的扩展程序」 |"
+            echo
+            echo "国内用户可在 [Gitee Releases](https://gitee.com/huaxudong/handscroll/releases) 高速下载。"
+            echo
+            echo "## 安装与升级"
+            echo
+            echo "见 [README](https://github.com/soldier-cv/handscroll#安装)。设置页「更新 → 立即检查」会只读地查询 Gitee / GitHub Releases，发现新版本后给出下载命令与下载页。"
+          } > "$RUNNER_TEMP/release_body.md"
+
+          {
+            echo "$NOTES"
+            echo
+            echo "国内高速下载：https://gitee.com/huaxudong/handscroll/releases"
+          } > "$RUNNER_TEMP/gitee_body.md"
+
+          echo "body_file=$RUNNER_TEMP/release_body.md" >> "$GITHUB_OUTPUT"
+          echo "gitee_body_file=$RUNNER_TEMP/gitee_body.md" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          files: .output/*.zip
+          body_path: ${{ steps.notes.outputs.body_file }}
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+
+      # 镜像失败不该让整个发版变红：GitHub Release 已经建好、用户已经能下载。
+      # 代价是失败不在 job 状态里，所以脚本内部对关键失败一律 echo ::error::。
+      - name: 同步 Release 到 Gitee
+        if: github.repository == 'soldier-cv/handscroll'
+        continue-on-error: true
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::error::未配置 GITEE_TOKEN Secret，Gitee 镜像发布被跳过。国内用户将只能走 GitHub（常超时）。请在 GitHub 仓库 Settings → Secrets 添加 GITEE_TOKEN。"
+            exit 0
+          fi
+
+          TAG="${{ steps.ver.outputs.tag }}"
+          VERSION="${{ steps.ver.outputs.version }}"
+          OWNER="huaxudong"
+          REPO="handscroll"
+          API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
+          ASSET="$(find .output -maxdepth 1 -name '*.zip' -print -quit)"
+          ASSET_NAME="handscroll-${VERSION}-chrome.zip"
+          GITEE_BODY_FILE="${{ steps.notes.outputs.gitee_body_file }}"
+          BODY="$(cat "$GITEE_BODY_FILE" 2>/dev/null || true)"
+          [ -n "$BODY" ] || BODY="长卷：纯本地的长截图与录制浏览器扩展。国内高速下载。"
+
+          # 1. tag 同步：手动触发时本地可能没这个 tag，先现场造一个。
+          export GIT_TERMINAL_PROMPT=0
+          git remote remove gitee 2>/dev/null || true
+          git remote add gitee "https://${OWNER}:${GITEE_TOKEN}@gitee.com/${OWNER}/${REPO}.git"
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then git tag "$TAG"; fi
+          if git push gitee "refs/tags/${TAG}:refs/tags/${TAG}" --force; then
+            echo "Tag $TAG 已推送至 Gitee"
+          else
+            echo "::warning::Tag 推送 Gitee 失败（Release 仍会尝试创建）"
+          fi
+
+          # 2. 建 Release。用 multipart form 而不是 JSON：Gitee 对 JSON POST 偶发 WAF 400。
+          CREATE="$(curl -sS -X POST "${API}/releases" \
+            -F "access_token=${GITEE_TOKEN}" \
+            -F "tag_name=${TAG}" \
+            -F "target_commitish=main" \
+            -F "name=handscroll ${TAG}" \
+            -F "body=${BODY}" \
+            -F "prerelease=false" || true)"
+          ID="$(printf '%s' "$CREATE" | jq -r '.id // empty' 2>/dev/null || true)"
+
+          # 3. 没拿到 id 说明已存在（补包重跑），复用并刷新说明。
+          if [ -z "$ID" ]; then
+            echo "创建未返回 id，查已有 Release（$TAG）..."
+            ID="$(curl -sS "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" | jq -r '.id // empty' 2>/dev/null || true)"
+            if [ -n "$ID" ]; then
+              curl -sS -X PATCH "${API}/releases/${ID}" \
+                -F "access_token=${GITEE_TOKEN}" \
+                -F "tag_name=${TAG}" \
+                -F "name=handscroll ${TAG}" \
+                -F "body=${BODY}" || echo "::warning::Gitee Release 说明刷新失败"
+            fi
+          fi
+
+          # 4. 拿不到 id 就停：留下「有 Release、无附件」的空壳比没有更糟，
+          #    客户端会报「发现新版本但没有附件」，而 GitHub 上其实有完整版本。
+          if [ -z "$ID" ]; then
+            echo "::error::没拿到 Gitee Release id，附件未上传。创建响应：$CREATE"
+            exit 1
+          fi
+
+          # 5. 同名附件先删后传（Gitee 对重名附件报 400），三次重试。
+          for old in $(curl -sS "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
+                       | jq -r --arg n "$ASSET_NAME" '.[] | select(.name == $n) | .id' 2>/dev/null || true); do
+            curl -sS -X DELETE "${API}/releases/${ID}/attach_files/${old}?access_token=${GITEE_TOKEN}" || true
+          done
+
+          uploaded=0
+          for attempt in 1 2 3; do
+            RESP="$(curl -sS -X POST "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
+              -F "access_token=${GITEE_TOKEN}" \
+              -F "file=@${ASSET};filename=${ASSET_NAME};type=application/octet-stream" || true)"
+            if printf '%s' "$RESP" | jq -e '.id or .browser_download_url' >/dev/null 2>&1; then
+              uploaded=1
+              break
+            fi
+            echo "::warning::${ASSET_NAME} 第 ${attempt} 次上传失败：$RESP"
+            sleep 3
+          done
+          if [ "$uploaded" != "1" ]; then
+            echo "::error::${ASSET_NAME} 三次上传均失败，Gitee Release ${TAG} 缺少附件。请手动补传或删除该 Release 重跑。"
+            exit 1
+          fi
+          echo "Gitee Release ${TAG} 同步完成（${ASSET_NAME}）"

@@ -372,23 +372,25 @@
         <div class="group">
           <div class="row">
             <span class="label"
-              >当前版本<span class="sub">只读地查询内网版本端点</span
+              >当前版本<span class="sub">只读地查询 Gitee / GitHub Releases</span
               ><span class="update-state" id="updateState"><span class="pip"></span>已是最新 · v1.2.0</span></span
             >
             <button class="btn" id="checkBtn" type="button">立即检查</button>
           </div>
           <div class="row" id="cmdRow" hidden>
-            <span class="label">更新命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
+            <span class="label">下载命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
           </div>
           <div class="row" id="codeRow" hidden>
             <code class="code"
-              >iwr http://100.64.0.88:8088/res/handscroll/handscroll-release.zip -OutFile "$env:TEMP\hs.zip";
-              Expand-Archive "$env:TEMP\hs.zip" -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force</code
+              >iwr https://gitee.com/huaxudong/handscroll/releases/download/v1.2.3/handscroll-1.2.3-chrome.zip -OutFile
+              "$env:TEMP\hs.zip"; Expand-Archive "$env:TEMP\hs.zip" -DestinationPath "$env:LOCALAPPDATA\handscroll"
+              -Force</code
             >
           </div>
           <div class="row" id="actionRow" hidden>
             <span class="actions"
-              ><button class="btn" type="button">复制更新命令</button><button class="btn" type="button">安装说明</button
+              ><button class="btn" type="button">复制下载命令</button
+              ><button class="btn" type="button">打开下载页</button
               ><button class="btn solid" type="button">重载扩展</button></span
             >
           </div>

@@ -2,13 +2,8 @@ import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
 import { loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
 import { PRESETS, type Settings } from "../../src/shared/types";
-import {
-  UPDATE_ORIGINS,
-  FALLBACK_COMMAND,
-  INSTALL_GUIDE,
-  resolveGuide,
-} from "../../src/shared/update";
-import type { UpdateStatus } from "../../src/shared/update";
+import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS } from "../../src/shared/update";
+import type { UpdateSource, UpdateStatus } from "../../src/shared/update";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -33,13 +28,20 @@ const STATE_TEXT: Record<UpdateStatus["state"], string> = {
   permission: "需要授权",
 };
 
+const SOURCE_TEXT: Record<UpdateSource, string> = {
+  gitee: "Gitee",
+  github: "GitHub",
+  page: "GitHub 发布页",
+};
+
 function renderUpdate(status: UpdateStatus): void {
   const available = status.state === "available";
-  const hasCommand = available || status.state === "failed" || status.state === "permission";
+  const hasCommand = available && Boolean(status.command);
 
   let text = STATE_TEXT[status.state];
   if (status.state === "latest" && status.remote) text += `（${status.remote}）`;
   if (available && status.remote) text = `有新版本 ${status.remote}（当前 ${status.current}）`;
+  if (status.source) text += ` · 来源 ${SOURCE_TEXT[status.source]}`;
   if (status.state === "failed" || status.state === "permission") {
     text += status.reason ? ` · ${status.reason}` : "";
   }
@@ -48,12 +50,15 @@ function renderUpdate(status: UpdateStatus): void {
   }
   $("updateStatus").textContent = text;
 
+  // 没查到版本时仍要给「打开下载页 / 重载扩展」，只是没有命令可复制。
+  const showActions = hasCommand || status.state === "failed" || status.state === "permission";
   $("updateCommandRow").hidden = !hasCommand;
   $("updateCommandBox").hidden = !hasCommand;
-  $("updateActions").hidden = !hasCommand;
-  $("updateCommand").textContent = status.command || FALLBACK_COMMAND;
-  $("updateCommand").dataset.guide = resolveGuide(status.guide || INSTALL_GUIDE);
-  $("copyUpdate").textContent = "复制更新命令";
+  $("updateActions").hidden = !showActions;
+  $("copyUpdate").hidden = !hasCommand;
+  $("updateCommand").textContent = status.command || "";
+  $("updateCommand").dataset.guide = status.guide || GITEE_RELEASES_PAGE;
+  $("copyUpdate").textContent = "复制下载命令";
   $("checkUpdate").textContent = status.state === "checking" ? "正在检查…" : "立即检查";
   $("checkUpdate").toggleAttribute("disabled", status.state === "checking");
 }
@@ -69,11 +74,12 @@ async function checkUpdate(force: boolean): Promise<void> {
         state: "permission",
         current: `v${chrome.runtime.getManifest().version}`,
         remote: null,
-        command: FALLBACK_COMMAND,
-        guide: INSTALL_GUIDE,
+        source: null,
+        command: null,
+        guide: GITEE_RELEASES_PAGE,
         notes: "",
         checkedAt: Date.now(),
-        reason: "没授予读取内网版本信息的权限，可直接复制下面的命令手动更新",
+        reason: "没授予读取版本信息的权限，可打开下载页手动更新",
         notifiedVersion: null,
       });
       return;
@@ -86,7 +92,8 @@ async function checkUpdate(force: boolean): Promise<void> {
 }
 
 async function copyCommand(): Promise<void> {
-  const text = $("updateCommand").textContent || FALLBACK_COMMAND;
+  const text = $("updateCommand").textContent;
+  if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
     $("copyUpdate").textContent = "已复制";
@@ -134,7 +141,7 @@ async function init(): Promise<void> {
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));
   $("copyUpdate").addEventListener("click", () => void copyCommand());
   $("openGuide").addEventListener("click", () => {
-    const guide = $("updateCommand").dataset.guide || INSTALL_GUIDE;
+    const guide = $("updateCommand").dataset.guide || GITEE_RELEASES_PAGE;
     void chrome.tabs.create({ url: guide });
   });
   $("reloadExtension").addEventListener("click", () => chrome.runtime.reload());

@@ -12,12 +12,12 @@
 - 运行时图标只从 `public/icons/` 与 `public/favicon.ico` 进包；仓库根 `favicon.ico` 与 `favicon.svg` 供项目列表与离线预览识别，不参与扩展打包。`assets/logo/` 是母版与过程稿，**不要**把整个 `assets/` 设为 publicDir。
 - 生成类型在 `.wxt/`（`npm run prepare` 产出），提交时不入库。
 - 页内脚本 `entrypoints/injected.ts` 是 WXT 的 unlisted script，输出 `injected.js`，由 `chrome.scripting.executeScript({ files: ["injected.js"] })` 按需注入。
-- 更新端点：`http://100.64.0.88:8088/res/handscroll/version.json`（88 服务器 static-deploy 的免鉴权 `/res` 区），版本号唯一真源是**分发 zip 内的 manifest.json**；`tools/ci/publish.py` 产出整包端点，`.woodpecker.yml` 在 tag / manual 时落盘 + smoke。本机可用 `--res <临时目录>` 模拟，禁止直接写生产 `/res`。
+- 发布与更新端点：GitHub Releases（`soldier-cv/handscroll`）+ Gitee 镜像（`huaxudong/handscroll`），客户端 **Gitee 优先、GitHub 降级**（`gitee.com/api/v5/repos/.../releases/latest` → `api.github.com/repos/.../releases/latest` → `github.com/.../releases/latest` 页面跟随 302 读 tag）。`.github/workflows/release.yml` 在 tag `v*` 时构建 zip、发 GitHub Release 并同步 Gitee Release；`sync-gitee.yml` 推源码镜像。版本号唯一真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，三者必须一致，产物 manifest 再复核一遍。Gitee 镜像需要 `GITEE_TOKEN` Secret：缺失时用 `::error::` 标注但不阻断 GitHub 发版，国内用户升级依赖它。
 - 更新检查的主机权限是 `optional_host_permissions`，默认零网络权限；`chrome.permissions.request` 必须在用户手势里调（设置页「立即检查」按钮），不能放到 background / 页面加载时。
 
 ## 2. 硬规则（违反怎么发现）
 
-1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询内网版本端点用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许出现 `100.64.0.88:8088` 的 `/res/handscroll/` 只读端点，不得有 POST / 上传 / 第三方地址；`optional_host_permissions` 是按需授予，默认安装零网络权限。
+1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询 GitHub / Gitee 的 Releases 元数据用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许 `gitee.com` / `api.github.com` / `github.com` 的只读 GET（`releases/latest`），不得有 POST / 上传 / 其他第三方地址；下载命令里的 URL 必须由固定仓库常量 + 校验过的 tag 拼出，绝不采信响应里的 `download_url`。`optional_host_permissions` 是按需授予，默认安装零网络权限。
 2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线全部齐平。
 3. **界面走 Material Design 3**：色彩按 **role token** 组织，而不是按「用了几种颜色」评判——M3 有 26+ 标准角色，primary / secondary / tertiary / error 各有分工，同屏出现多个角色是正常的，关键是每个彩色元素都能说清自己承担哪个角色。主色靛蓝 `#3B5BDB` 用于最高强调（主按钮、选中态、链接），tonal 淡蓝是其 container 角色；第三色朱砂 `#9C4145` 用于录制与强调性点缀，`error` 红只留给真实错误，两者色相必须能区分；`--success` 是本项目自定义状态角色，只用于「本地 / 已是最新」这类明确状态。其余装饰（缩略图底、分隔、页脚）用中性 `--surface-container*` / `--outline`，不要为了好看随手给色块上色。token 唯一来源是 `src/ui/tokens.css`（旧名 `--tint` / `--label*` 等是兼容别名），形状用 `--sh-*` 圆角，字体走 M3 type scale。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），每个彩色元素都能对应到具名 role、无散落 hex、无渐变、tertiary 与 error 不混淆。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
@@ -53,3 +53,4 @@
 - 2026-11-16：**标注分两处**——录制中实时标注进视频，长图标注只在结果页成图上做；不做实时模糊（只遮视觉不删数据），不做视频剪辑（剪映的事）。新增点击高亮、倒计时 / 自动停止、重命名、MP4 运行时探测、GIF（≤30s）、快速模式；倒计时 / 自动停止定时器放 offscreen 规避 SW 休眠。发版 `v1.2.0`。
 - 2026-11-17：**视觉方向从 iOS 风格改为 Material Design 3**（用户选定），规则 3 同步改写。靛蓝 `--primary` + 朱砂 `--tertiary`，M3 role token 与形状 / 字体比例；token 仍集中在 `src/ui/tokens.css`，旧名降级为兼容别名。弹窗与设置页同步重做，静态预览在 `tools/preview/m3-*.html`。发版 `v1.2.1`（仅补丁级，不跳 minor）。
 - 2026-11-18：配色从「数颜色」回归 **M3 role 驱动**：tertiary 朱砂用于录制 / 强调，error 红只给真实错误，`--success` 作自定义状态色，装饰性缩略图一律中性。发版 `v1.2.2`（仅补丁级）。
+- 2026-11-18：发布与升级从内网 `/res` 端点切到 **GitHub Releases + Gitee 镜像**（开源交付）：照 feisuo 做 **Gitee 优先、GitHub 降级**，镜像说「已是最新」时用 GitHub 短超时复核、复核失败维持原结论。删掉 `.woodpecker.yml` 与 `tools/ci/` 内网分发链；新增 `release.yml`（tag → GitHub Release + Gitee Release）与 `sync-gitee.yml`（源码镜像）。Gitee 仓库 `huaxudong/handscroll`，需 `GITEE_TOKEN` Secret。`optional_host_permissions` 改为 gitee / api.github / github 三个具体域名，仍无 `<all_urls>`、默认零网络权限；下载命令只由固定仓库 + 校验过的 tag 拼出，不采信响应 URL。

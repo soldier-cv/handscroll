@@ -111,23 +111,28 @@ v1.2 新增：`bg:countdown`（offscreen → background → 页内 `page:countdo
 
 ## 7. 更新（本地升级，不是云服务）
 
-未打包扩展不能改写自身文件，Windows 版 Chrome 也不允许自助 `.crx` 静默更新。所以更新链路是「检查版本 → 复制命令 → 人执行 → 重新加载」，不是静默自更新。
+未打包扩展不能改写自身文件，Windows 版 Chrome 也不允许自助 `.crx` 静默更新。所以更新链路是「检查版本 → 复制命令 → 人执行 → 重新加载」，不是静默自更新。版本元数据来自公开的 Releases，而不是自建服务。
 
 ```
 设置页「更新」分组
   └─ ui:checkUpdate(force) → background/update.ts
        ├─ 没有 optional_host_permissions → 返回 permission 状态，零网络请求
-       ├─ 已授权 → 一次只读 GET /res/handscroll/version.json（cache: no-store）
-       ├─ parseVersionEndpoint() 校验包名 / 版本形态，命令取端点不硬编码
+       ├─ Gitee API（主通道，6s 超时）: gitee.com/api/v5/repos/huaxudong/handscroll/releases/latest
+       │    └─ 有更新版 → 直接用；来源标 gitee，不打扰 GitHub
+       ├─ Gitee 说「已是最新」→ GitHub API 短超时复核（3s，只用来证伪）
+       │    └─ 复核到更新版 → 用 GitHub（镜像落后被纠正）；复核失败 → 维持「已是最新」
+       ├─ Gitee 不可用 → GitHub API 正式兜底（6s）
+       ├─ 两条 API 都不通 → github.com/.../releases/latest 跟随 302 读 tag（6s）
+       ├─ parseReleaseDto() 只认 vX.Y.Z，URL 由固定仓库 + tag 拼出，不采信响应链接
        ├─ isNewer() 只比数字段（v1.2.3-custom 与 1.2.3 等价）
        └─ 结果写 storage.local，广播 update:changed
 ```
 
 - 权限请求 `chrome.permissions.request` 必须在用户手势里发起，因此放在设置页「立即检查」按钮，不在 background 或页面加载时调。
 - 6 小时内复用缓存；「立即检查」带 `force=true` 穿透。
-- 分发侧见 README「部署 / 分发」与 `tools/ci/publish.py`；版本号唯一真源是**分发 zip 内的 manifest.json**，CI 的 smoke 会把它与 `version.json` / `version.txt` 对齐。
+- 下载 / 发布侧见 README「部署 / 分发」：`release.yml` 在 tag `v*` 时发 GitHub Release 并同步 Gitee Release，`sync-gitee.yml` 推源码镜像。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物 manifest 一致。
 
-**边界（AGENTS.md 硬规则 1）**：不做云服务——不上传任何画面 / 音频 / 结果，不做账号 / 同步 / 遥测。这里只有一次只读 GET，取回几百字节版本元数据；`optional_host_permissions` 默认不授予，装好扩展时是零网络权限。
+**边界（AGENTS.md 硬规则 1）**：不做云服务——不上传任何画面 / 音频 / 结果，不做账号 / 同步 / 遥测。这里只有只读 GET，取回几百字节版本元数据；`optional_host_permissions` 默认不授予，装好扩展时是零网络权限。下载命令的 URL 完全由本地常量 + 校验过的 tag 拼出，绝不接响应里的 `download_url`。
 
 ## 8. 验证
 

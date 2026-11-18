@@ -2,7 +2,13 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
-## Unreleased
+## v1.2.3 - 2026-11-18
+
+### Changed
+
+- **发布改为 GitHub Actions**：新增 `release.yml`（tag `v*` → `check` + `zip` → GitHub Release，同步 Gitee Release）与 `sync-gitee.yml`（源码镜像到 Gitee）；`ci.yml` 收敛为只做校验。Release 说明取 `CHANGELOG.md` 对应版本节，校验 tag / package.json / wxt.config.ts / 产物 manifest 四处一致。
+- **升级检查改为 Releases 渠道**：从内网 `/res/handscroll/version.json` 切到 GitHub / Gitee Releases，**Gitee 优先、GitHub 降级**（镜像落后用 GitHub 短超时复核，复核失败维持「已是最新」，两条 API 不通走 Releases 页面兜底）。主机权限改为 gitee / api.github / github 三个具体域名，默认仍是零网络权限；下载命令只由固定仓库 + 校验过的 tag 拼出，不采信响应里的 URL。
+- **移除内网分发链**：删除 `.woodpecker.yml` 与 `tools/ci/`（publish.py / write_version_endpoint.py / refresh_res_manifest.py / smoke_check.sh / INSTALL.md），不再有第二份版本真源。Gitee 镜像需要 `GITEE_TOKEN` Secret，缺失时用 `::error::` 标注但不阻断 GitHub 发版。
 
 ### Fixed
 

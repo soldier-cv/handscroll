@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.2-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.3-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,10 +43,10 @@ npm run zip            # 产出 .output/handscroll-1.2.2-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.2-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.3-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
-以后若有内网分发地址，把本地路径换成 `iwr <地址> -OutFile "$env:TEMP\hs.zip"` 再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
+从 Release 升级时，把本地路径换成设置页给出的下载命令（`iwr <Release 附件地址> -OutFile "$env:TEMP\hs.zip"`）再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
 
 然后浏览器打开 `chrome://extensions`（Edge 是 `edge://extensions`）：右上角开「开发者模式」→「加载已解压的扩展程序」→ 选 `%LOCALAPPDATA%\handscroll`（目录里要能直接看到 `manifest.json`）。装好后工具栏出现印式图标即可用。
 
@@ -55,7 +55,7 @@ Expand-Archive .output\handscroll-1.2.2-chrome.zip -DestinationPath "$env:LOCALA
 - 点工具栏图标 → 选「整页 / 框选」→ 点「长截图」或「录制」；框选时弹窗会先关闭，然后在页面上拖一个框
 - 采集 / 录制时页面上有 HUD 显示进度、计时、暂停、停止、丢弃；`Esc` 取消采集并保留已抓的屏；录制中页面照常可以点击和滚动
 - 完成后自动打开结果页：长图可预览 / 裁剪 / 复制 / 下载，录像可播放 / 下载；「全部」看历史，7 天后自动清理
-- 升级：设置页 →「更新」→「立即检查」，有新版本就复制命令到 PowerShell 执行，再点「重载扩展」。安装与升级说明见 `http://100.64.0.88:8088/res/handscroll/INSTALL.md`
+- 升级：设置页 →「更新」→「立即检查」，只读查询 GitHub / Gitee Releases（Gitee 优先）；有新版本就复制下载命令到 PowerShell 执行，再点「重载扩展」。也可直接打开下载页：<https://gitee.com/huaxudong/handscroll/releases>（国内）/ <https://github.com/soldier-cv/handscroll/releases>
 
 验证改动的完整命令：
 
@@ -113,7 +113,7 @@ handscroll/
     offscreen/             MediaRecorder、屏幕 / 标签页 / 框选裁切
     ui/                    tokens.css / app.css（iOS 风格）
   tests/                   6 个测试文件（几何 / 设置 / db / 音频 / 版本 / 后台更新）
-  tools/ci/                publish.py 等脚本 + INSTALL.md（内网分发端点）
+  .github/workflows/       ci.yml（校验）/ release.yml（GitHub + Gitee 发版）/ sync-gitee.yml（源码镜像）
   assets/logo/             标志母版、生成器、过程稿
   assets/icons/            16/32/48/128/512 PNG（源）
   public/icons/            构建时复制到扩展包里的图标
@@ -124,24 +124,28 @@ handscroll/
 
 ## 部署 / 分发
 
-**两条交付链路，互不覆盖**（`project-repo-standards`：按交付物分工）：
+**三条 GitHub Actions 流水线，按交付物分工**（`project-repo-standards`）：
 
-| 链路 | 触发 | 目标 |
+| 流水线 | 触发 | 目标 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | tag `v*` / PR | GitHub Release 的 zip（对外公开产物） |
-| `.woodpecker.yml`（88 服务器） | tag `v*` / manual | 内网 `/res/handscroll/`（自用分发 + 版本端点） |
+| `.github/workflows/ci.yml` | push `main` / PR / 手动 | 只跑 `npm run check`，不发版 |
+| `.github/workflows/release.yml` | tag `v*` / 手动 | `check` + `zip` → GitHub Release + Gitee Release（同一个 zip） |
+| `.github/workflows/sync-gitee.yml` | push `main` / 手动 | 源码镜像到 Gitee，供国内克隆 |
 
-内网分发区内容：`handscroll-release.zip` + `.sha256`、`version.json`（机器读）、`version.txt`（`curl` 一行）、`INSTALL.md`、`CHANGELOG.md`、`manifest.json` 卡片（带一行更新命令）。**版本号只取自分发 zip 内的 `manifest.json`**，不读 tag / 仓库版本；CI 另有 smoke 从 HTTP 入口把包拉回验一遍。工具在 `tools/ci/`，本地可用临时目录模拟 `/res` 全链路：
+版本号真源是 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致；`release.yml` 再校验 **tag = package.json = wxt.config.ts = 产物 manifest**，任一不符就硬失败。Release 说明取 `CHANGELOG.md` 对应版本那一节（未归档则退回 `Unreleased`）。内网 `/res` 分发链（`.woodpecker.yml` + `tools/ci/`）已完全下线。
+
+本地复现发版产物：
 
 ```bash
-npm run zip
-python3 tools/ci/publish.py --res /tmp/res-sim --zip .output/handscroll-1.2.2-chrome.zip \
-  --notes-file CHANGELOG.md --install-file tools/ci/INSTALL.md
+npm run check
+npm run zip          # .output/handscroll-1.2.3-chrome.zip，与 Release 附件同名
 ```
 
-**升级是本地的，不是云服务**：扩展按 `optional_host_permissions` 申请 `http://100.64.0.88:8088/*`，默认安装是零网络权限；用户在设置页「更新」分组点「立即检查」时才授予并发出**一次只读 GET**，取回几百字节版本元数据，不上传任何画面、音频或结果。不授权也能直接复制命令手动更新。
+**Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。
 
-**未打包扩展不能改写自身文件**，Windows 版 Chrome 也不允许自助 `.crx` 静默更新，所以升级是「检查版本 → 复制命令 → 人执行 → 重新加载」四步，不是静默自更新。版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，CI 校验两者与 tag 一致。
+**升级是本地的，不是云服务**：扩展按 `optional_host_permissions` 申请 `https://gitee.com/*`、`https://api.github.com/*`、`https://github.com/*`，默认安装零网络权限；用户在设置页「更新」分组点「立即检查」时才授予并发出只读 GET。**Gitee 优先、GitHub 降级**：Gitee 说「已是最新」时用 GitHub 短超时复核（镜像同步是 `continue-on-error`，可能落后），复核失败维持「已是最新」——拿不到证据不等于有更新；两条 API 都不通时走 GitHub Releases 页面跟随 302 读 tag。只取版本元数据，不上传任何画面、音频或结果；下载命令里的 URL 由固定仓库 + 校验过的 tag 拼出，不采信响应里的链接。不授权也能直接打开下载页手动更新。
+
+**未打包扩展不能改写自身文件**，Windows 版 Chrome 也不允许自助 `.crx` 静默更新，所以升级是「检查版本 → 复制命令 → 人执行 → 重新加载」四步，不是静默自更新。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物一致。
 
 固定目录 `%LOCALAPPDATA%\handscroll` 保证扩展 ID 不变，设置与已存结果（IndexedDB）不丢。
 

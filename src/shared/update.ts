@@ -1,33 +1,43 @@
 /**
- * 本地升级：只读地查询内网 static-deploy 的版本端点。
+ * 升级检查：只读地查询 GitHub / Gitee Releases 元数据，Gitee 优先、GitHub 降级。
  *
  * 边界（AGENTS.md 硬规则 1）：不做云服务 —— 不上传任何画面 / 音频 / 结果、
- * 不做账号 / 同步 / 遥测。这里只有一个 GET，取回几百字节的版本元数据；
+ * 不做账号 / 同步 / 遥测。这里只有只读 GET，取回几百字节的版本元数据；
  * 主机权限走 optional_host_permissions，用户点「检查更新」时才授予，
  * 默认安装是零网络权限。
+ *
+ * 未打包 MV3 扩展不能静默自更新：查到新版本后给出下载命令与下载页，
+ * 由人下载、解压到固定目录并「重载扩展」。
  */
 
-export const UPDATE_ORIGIN = "http://100.64.0.88:8088";
-export const UPDATE_ORIGINS = [`${UPDATE_ORIGIN}/*`];
-export const UPDATE_ENDPOINT = `${UPDATE_ORIGIN}/res/handscroll/version.json`;
-export const INSTALL_GUIDE = `${UPDATE_ORIGIN}/res/handscroll/INSTALL.md`;
+export const GITHUB_OWNER = "soldier-cv";
+export const GITHUB_REPO = "handscroll";
+export const GITEE_OWNER = "huaxudong";
+export const GITEE_REPO = "handscroll";
 
-/** version.json 里没有 update.command 时的兜底：与 INSTALL.md 里的同一条命令。 */
-export const FALLBACK_COMMAND =
-  "iwr http://100.64.0.88:8088/res/handscroll/handscroll-release.zip " +
-  '-OutFile "$env:TEMP\\hs.zip"; ' +
-  'Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force';
+export const GITEE_LATEST_API = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/latest`;
+export const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+export const GITHUB_LATEST_PAGE = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+export const GITEE_RELEASES_PAGE = `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases`;
+export const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`;
 
-export interface VersionEndpoint {
-  package: string;
+/** 只申请这三个只读主机；没有 <all_urls>，默认安装零网络权限。 */
+export const UPDATE_ORIGINS = [
+  "https://gitee.com/*",
+  "https://api.github.com/*",
+  "https://github.com/*",
+];
+
+export type UpdateSource = "gitee" | "github" | "page";
+
+/** 从某条渠道解析出来的版本信息；URL 全部由本地的固定仓库拼出，不采信响应里的链接。 */
+export interface ReleaseInfo {
   version: string;
-  built_at: string;
-  updated_at: string;
-  channel: string;
-  source: string;
-  release_notes: string;
-  downloads: Record<string, { url: string; sha256: string }>;
-  update: { command: string; guide: string };
+  tag: string;
+  notes: string;
+  source: UpdateSource;
+  command: string;
+  guide: string;
 }
 
 export type UpdateState = "unknown" | "checking" | "latest" | "available" | "failed" | "permission";
@@ -37,6 +47,8 @@ export interface UpdateStatus {
   /** 当前已安装版本，取自 chrome.runtime.getManifest().version。 */
   current: string;
   remote: string | null;
+  /** 给出结论的渠道；镜像落后被 GitHub 复核纠正时会是 github。 */
+  source: UpdateSource | null;
   command: string | null;
   guide: string;
   notes: string;
@@ -51,8 +63,9 @@ export function initialUpdateStatus(current: string): UpdateStatus {
     state: "unknown",
     current,
     remote: null,
+    source: null,
     command: null,
-    guide: INSTALL_GUIDE,
+    guide: GITEE_RELEASES_PAGE,
     notes: "",
     checkedAt: null,
     reason: null,
@@ -85,41 +98,56 @@ export function isNewer(remote: string, current: string): boolean {
   return compareVersions(remote, current) > 0;
 }
 
-/** 校验版本端点，拒绝畸形数据；只读取需要的字段，不做任何上报。 */
-export function parseVersionEndpoint(raw: unknown): VersionEndpoint | null {
+/** tag_name -> 规范版本号。只认 vX.Y.Z，顺带挡住被用来拼任意 URL 的畸形响应。 */
+export function parseTag(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const tag = raw.trim();
+  if (!/^[vV]?\d+\.\d+\.\d+$/.test(tag)) return null;
+  return /^[vV]/.test(tag) ? `v${tag.slice(1)}` : `v${tag}`;
+}
+
+/** 发布页跟着渠道走：在 Gitee 查到的就回 Gitee，国内用户不必跳回 GitHub。 */
+export function releasePageFor(source: UpdateSource): string {
+  return source === "gitee" ? GITEE_RELEASES_PAGE : GITHUB_RELEASES_PAGE;
+}
+
+/** wxt zip 的固定产物名：handscroll-<version>-chrome.zip。 */
+export function assetName(version: string): string {
+  return `handscroll-${version.replace(/^[vV]/, "")}-chrome.zip`;
+}
+
+/** 下载命令完全由本地常量 + 校验过的 tag 拼出，绝不接响应里的 download_url。 */
+export function buildDownloadCommand(version: string, source: UpdateSource): string {
+  const base =
+    source === "gitee"
+      ? `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/download/${version}`
+      : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${version}`;
+  return (
+    `iwr ${base}/${assetName(version)} -OutFile "$env:TEMP\\hs.zip"; ` +
+    `Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force`
+  );
+}
+
+/** 校验 Release API 的 DTO；只读需要的字段，不采信响应里的任何 URL。 */
+export function parseReleaseDto(raw: unknown, source: UpdateSource): ReleaseInfo | null {
   if (typeof raw !== "object" || raw === null) return null;
   const value = raw as Record<string, unknown>;
-  if (value.package !== "handscroll") return null;
-  if (
-    typeof value.version !== "string" ||
-    !/^v?\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?$/.test(value.version)
-  ) {
-    return null;
-  }
-  const update = value.update as { command?: unknown; guide?: unknown } | undefined;
-  const command =
-    typeof update?.command === "string" && update.command.trim()
-      ? update.command
-      : FALLBACK_COMMAND;
-  const guide =
-    typeof update?.guide === "string" && update.guide.trim() ? update.guide : INSTALL_GUIDE;
-  const notes = typeof value.release_notes === "string" ? value.release_notes : "";
+  const version = parseTag(value.tag_name);
+  if (!version) return null;
+  const notes = typeof value.body === "string" ? value.body.slice(0, 1500) : "";
   return {
-    package: value.package,
-    version: value.version.startsWith("v") ? value.version : `v${value.version}`,
-    built_at: typeof value.built_at === "string" ? value.built_at : "",
-    updated_at: typeof value.updated_at === "string" ? value.updated_at : "",
-    channel: typeof value.channel === "string" ? value.channel : "",
-    source: typeof value.source === "string" ? value.source : "",
-    release_notes: notes,
-    downloads: {},
-    update: { command, guide },
+    version,
+    tag: String(value.tag_name).trim(),
+    notes,
+    source,
+    command: buildDownloadCommand(version, source),
+    guide: releasePageFor(source),
   };
 }
 
-/** 把绝对/相对的 guide 路径补成可点开的完整地址。 */
-export function resolveGuide(guide: string): string {
-  if (/^https?:\/\//.test(guide)) return guide;
-  if (guide.startsWith("/")) return `${UPDATE_ORIGIN}${guide}`;
-  return INSTALL_GUIDE;
+/** 三级兜底的 Releases 页面：从 /releases/latest 跟随 302 后的落地 URL 里读 tag。 */
+export function parseTagFromReleaseUrl(rawUrl: string): string | null {
+  const match = /\/releases\/tag\/([^/?#]+)/.exec(rawUrl);
+  const tag = match?.[1];
+  return tag ? parseTag(decodeURIComponent(tag)) : null;
 }
