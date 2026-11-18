@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.5-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.6-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.2.5-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.5-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.6-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 从 Release 升级时，把本地路径换成设置页给出的下载命令（`iwr <Release 附件地址> -OutFile "$env:TEMP\hs.zip"`）再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -138,7 +138,7 @@ handscroll/
 
 ```bash
 npm run check
-npm run zip          # .output/handscroll-1.2.5-chrome.zip，与 Release 附件同名
+npm run zip          # .output/handscroll-1.2.6-chrome.zip，与 Release 附件同名
 ```
 
 **Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。
@@ -157,7 +157,7 @@ npm run zip          # .output/handscroll-1.2.5-chrome.zip，与 Release 附件�
 
 | 设置 | 默认值 | 说明 |
 | --- | --- | --- |
-| 长截图预设 | 均衡 | 稳定优先 2.5s/120px、均衡 1.5s/80px、快速 0.8s/60px；只改等待上限与重叠带，不暴露"滚动速度" |
+| 采集速度 | 100% | 滑杆 30–100%，100% = 原均衡（每屏最多等 1.5s、重叠 80px），60% = 原稳定优先（2.5s/120px），30% 更慢（4s/150px）；实际调的是等待上限与重叠带，滚动本身是瞬时的 |
 | 吸顶栏 | 隐藏 | 采集时临时隐藏，结束后还原 |
 | 超高页 | 自动分段 | 超过 canvas 上限时拆成多张，不是硬拼一张 |
 | 录制默认来源 | 标签页 | 标签页 / 屏幕 / 框选 |

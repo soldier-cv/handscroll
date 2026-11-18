@@ -15,7 +15,6 @@
 import type {
   AudioMode,
   CaptureMode,
-  CapturePreset,
   FrameRate,
   Rect,
   RecordSource,
@@ -91,7 +90,6 @@ export interface RegionResultPayload {
 }
 export interface PageStartCapturePayload {
   rect: Rect | null;
-  preset: CapturePreset;
   settleMs: number;
   overlapPx: number;
   sticky: StickyMode;

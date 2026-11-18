@@ -1,7 +1,7 @@
 import "../../src/ui/app.css";
 import { MSG, send } from "../../src/shared/messages";
 import { deleteItem, downloadBlob, getItem, listItems, renameItem } from "../../src/shared/db";
-import { loadSettings, presetConfig } from "../../src/shared/settings";
+import { captureConfig, loadSettings } from "../../src/shared/settings";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
 import { renderLongImage } from "../../src/capture/stitch";
 import { ResultAnnotator } from "../../src/capture/annotate-result";
@@ -448,7 +448,7 @@ function buildStrip(item: StoredItem): void {
 
 async function renderImage(item: StoredItem): Promise<void> {
   const settings = await loadSettings();
-  const { overlapPx } = presetConfig(settings);
+  const { overlapPx } = captureConfig(settings);
   currentDpr = item.frames?.[0]?.dpr || 1;
   setHeader(item.name, `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`);
   buildStrip(item);

@@ -1,6 +1,5 @@
 /** 全局共享的类型与常量。浏览器扩展的每一侧都只依赖这一层，不互相 import。 */
 
-export type CapturePreset = "stable" | "balanced" | "fast";
 export type CaptureMode = "full" | "region";
 export type RecordSource = "tab" | "screen" | "region";
 export type AudioMode = "off" | "tab" | "mic" | "mix";
@@ -17,8 +16,8 @@ export interface Rect {
 }
 
 export interface Settings {
-  /** 长截图预设：只改等待上限与重叠带，不暴露"滚动速度"给用户。 */
-  preset: CapturePreset;
+  /** 采集速度百分比 30–100：100 = 原均衡，越小每屏等得越久、重叠越大。 */
+  captureSpeed: number;
   /** 吸顶栏：采集时是否临时隐藏。 */
   sticky: StickyMode;
   /** 超高页面：超过 canvas 上限时自动分段，还是截到上限为止。 */
@@ -45,7 +44,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  preset: "balanced",
+  captureSpeed: 100,
   sticky: "hide",
   overflow: "split",
   recordSource: "tab",
@@ -60,30 +59,23 @@ export const DEFAULT_SETTINGS: Settings = {
   quickMode: false,
 };
 
-/** 三档预设：稳定优先 / 均衡 / 快速。等待是上限，实际由自适应等待提前结束。 */
-export const PRESETS: Record<
-  CapturePreset,
-  { label: string; settleMs: number; overlapPx: number; description: string }
-> = {
-  stable: {
-    label: "稳定优先",
-    settleMs: 2500,
-    overlapPx: 120,
-    description: "每屏最多等 2.5 秒，重叠 120px，适合懒加载多的页面",
-  },
-  balanced: {
-    label: "均衡",
-    settleMs: 1500,
-    overlapPx: 80,
-    description: "每屏最多等 1.5 秒，重叠 80px，默认",
-  },
-  fast: {
-    label: "快速",
-    settleMs: 800,
-    overlapPx: 60,
-    description: "每屏最多等 0.8 秒，重叠 60px，适合静态页",
-  },
-};
+export const CAPTURE_SPEED_MIN = 30;
+export const CAPTURE_SPEED_MAX = 100;
+
+/**
+ * 速度百分比 → 每屏等待上限 + 重叠带。分段线性，保证：
+ *   100% = 原均衡（1500ms / 80px），60% = 原稳定优先（2500ms / 120px），
+ *   30% 更慢（4000ms / 150px）。等待仍是上限，实际由自适应等待提前结束。
+ */
+export function speedConfig(percent: number): { settleMs: number; overlapPx: number } {
+  const pct = Math.max(CAPTURE_SPEED_MIN, Math.min(CAPTURE_SPEED_MAX, Math.round(percent)));
+  if (pct >= 60) {
+    const t = (100 - pct) / 40;
+    return { settleMs: Math.round(1500 + t * 1000), overlapPx: Math.round(80 + t * 40) };
+  }
+  const t = (60 - pct) / 30;
+  return { settleMs: Math.round(2500 + t * 1500), overlapPx: Math.round(120 + t * 30) };
+}
 
 /** Chrome 的 canvas 硬上限。 */
 export const CANVAS_MAX_SIDE = 65535;

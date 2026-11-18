@@ -1,4 +1,10 @@
-import { DEFAULT_SETTINGS, PRESETS, type Settings } from "./types";
+import {
+  CAPTURE_SPEED_MAX,
+  CAPTURE_SPEED_MIN,
+  DEFAULT_SETTINGS,
+  speedConfig,
+  type Settings,
+} from "./types";
 
 const STORAGE_KEY = "settings";
 
@@ -19,8 +25,18 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   const input = patch as Record<string, unknown>;
   const next: Settings = { ...base };
 
-  if (input.preset === "stable" || input.preset === "balanced" || input.preset === "fast") {
-    next.preset = input.preset;
+  // 老版本存的是三档 preset，升级后映射到滑杆；新值优先。
+  if (
+    typeof input.captureSpeed === "number" &&
+    Number.isFinite(input.captureSpeed) &&
+    input.captureSpeed >= CAPTURE_SPEED_MIN &&
+    input.captureSpeed <= CAPTURE_SPEED_MAX
+  ) {
+    next.captureSpeed = Math.round(input.captureSpeed);
+  } else if (input.preset === "stable") {
+    next.captureSpeed = 60;
+  } else if (input.preset === "balanced" || input.preset === "fast") {
+    next.captureSpeed = 100;
   }
   if (input.sticky === "hide" || input.sticky === "keep") next.sticky = input.sticky;
   if (input.overflow === "split" || input.overflow === "clip") next.overflow = input.overflow;
@@ -81,9 +97,8 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   return next;
 }
 
-export function presetConfig(settings: Settings): { settleMs: number; overlapPx: number } {
-  const { settleMs, overlapPx } = PRESETS[settings.preset];
-  return { settleMs, overlapPx };
+export function captureConfig(settings: Settings): { settleMs: number; overlapPx: number } {
+  return speedConfig(settings.captureSpeed);
 }
 
 /** 录制码率（bps）。清晰度只影响码率，不改变分辨率与帧率。 */

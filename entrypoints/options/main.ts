@@ -1,7 +1,7 @@
 import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
-import { loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
-import { PRESETS, type Settings } from "../../src/shared/types";
+import { captureConfig, loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
+import type { Settings } from "../../src/shared/types";
 import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS, detectBrowser } from "../../src/shared/update";
 import type { UpdateSource, UpdateStatus } from "../../src/shared/update";
 
@@ -16,7 +16,11 @@ function render(settings: Settings): void {
       button.classList.toggle("on", button.dataset.value === value);
     }
   }
-  $("overlapValue").textContent = `${PRESETS[settings.preset].overlapPx} px`;
+  const pct = settings.captureSpeed;
+  const { settleMs, overlapPx } = captureConfig(settings);
+  $<HTMLInputElement>("captureSpeed").value = String(pct);
+  $("speedValue").textContent = `${pct}%`;
+  $("speedHint").textContent = `每屏最多等 ${(settleMs / 1000).toFixed(1)} 秒，重叠 ${overlapPx}px`;
 }
 
 const STATE_TEXT: Record<UpdateStatus["state"], string> = {
@@ -143,6 +147,11 @@ async function init(): Promise<void> {
       render(await saveSettings({ [key]: value } as Partial<Settings>));
     });
   }
+  $("captureSpeed").addEventListener("input", () => {
+    const pct = Number(($("captureSpeed") as HTMLInputElement).value);
+    void saveSettings({ captureSpeed: pct }).then(render);
+  });
+
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));
   $("copyUpdate").addEventListener("click", () => void copyCommand());
   $("openGuide").addEventListener("click", () => {

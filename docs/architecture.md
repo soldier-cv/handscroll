@@ -42,7 +42,7 @@ v1.2 新增：`bg:countdown`（offscreen → background → 页内 `page:countdo
   └─ background.startCapture
        ├─ activeTab + 按需注入 injected.js
        ├─ mode=region → page:selectRegion → 返回文档坐标矩形
-       ├─ page:startCapture（预设、重叠带、吸顶栏策略、标题）
+       ├─ page:startCapture（等待上限、重叠带、吸顶栏策略、标题）
        └─ 会话 state=capturing，广播 state:changed
             │
  injected.startCapture（程序自己滚，用户只看进度）
@@ -55,7 +55,7 @@ v1.2 新增：`bg:countdown`（offscreen → background → 页内 `page:countdo
 
 **重叠带**：相邻帧各让出一半，消掉接缝也消掉吸顶栏的重复。首尾不裁，保证不丢内容。位置计算是纯函数 `computeStitchLayout()`，有单测。
 
-**自适应等待**：`waitForStable()` 等到没有待加载图片、且连续两次布局高度不变就提前结束，上限由预设给（均衡 1.5s）。用户看不到"滚动速度"这个参数。
+**自适应等待**：`waitForStable()` 等到没有待加载图片、且连续两次布局高度不变就提前结束，上限由采集速度滑杆给（100% = 1.5s，60% = 2.5s，30% = 4s），重叠带同步变化（80 / 120 / 150px）。滑杆调的不是滚动动画速度——滚动是瞬时 `scrollTo`。
 
 **采集期间**：Shadow DOM 覆盖层吃掉滚轮与方向键、Esc 取消并保留已抓屏；吸顶 / 固定元素临时 `visibility:hidden`；结束后还原滚动位置、样式、DOM。
 

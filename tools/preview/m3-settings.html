@@ -285,15 +285,11 @@
         <h2>长截图</h2>
         <div class="card">
           <div class="row">
-            <div class="label"><span class="l">预设</span><span class="s">程序自己滚，不用调速度</span></div>
-            <div class="chips" data-key="preset">
-              <button class="chip">稳定优先</button><button class="chip on">均衡</button
-              ><button class="chip">快速</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="label"><span class="l">重叠带</span><span class="s">越大越稳，越慢</span></div>
-            <span class="value">80 px</span>
+            <div class="label"><span class="l">采集速度</span><span class="s">每屏最多等 1.5 秒，重叠 80px</span></div>
+            <span style="display: flex; align-items: center; gap: 10px">
+              <input type="range" min="30" max="100" step="5" value="100" style="accent-color: #3b5bdb; width: 150px" />
+              <span class="value">100%</span>
+            </span>
           </div>
           <div class="row">
             <div class="label"><span class="l">吸顶栏</span><span class="s">采集时临时隐藏，结束后还原</span></div>
@@ -412,7 +408,7 @@
           </div>
           <div class="row" id="codeRow" hidden>
             <code class="code"
-              >iwr https://gitee.com/huaxudong/handscroll/releases/download/v1.2.5/handscroll-1.2.5-chrome.zip -OutFile
+              >iwr https://gitee.com/huaxudong/handscroll/releases/download/v1.2.6/handscroll-1.2.6-chrome.zip -OutFile
               "$env:TEMP\hs.zip"; Expand-Archive "$env:TEMP\hs.zip" -DestinationPath "$env:LOCALAPPDATA\handscroll"
               -Force</code
             >

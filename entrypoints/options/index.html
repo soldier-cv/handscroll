@@ -27,16 +27,11 @@
         <h2>长截图</h2>
         <div class="opt-group">
           <div class="opt-row">
-            <span class="label">预设<span class="sub">程序自己滚，不用调速度</span></span>
-            <span class="opt-choices" data-key="preset">
-              <button type="button" data-value="stable">稳定优先</button>
-              <button type="button" data-value="balanced">均衡</button>
-              <button type="button" data-value="fast">快速</button>
+            <span class="label">采集速度<span class="sub" id="speedHint">每屏最多等 1.5 秒，重叠 80px</span></span>
+            <span class="speed-control">
+              <input type="range" id="captureSpeed" min="30" max="100" step="5" value="100" aria-label="采集速度" />
+              <span class="mono speed-value" id="speedValue">100%</span>
             </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">重叠带<span class="sub">越大越稳，越慢</span></span>
-            <span class="mono" id="overlapValue">80 px</span>
           </div>
           <div class="opt-row">
             <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>

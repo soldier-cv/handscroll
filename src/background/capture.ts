@@ -12,7 +12,7 @@ import {
   type StoredItem,
 } from "../shared/types";
 import { dataUrlToBlob, makeId, putItem } from "../shared/db";
-import { loadSettings, presetConfig } from "../shared/settings";
+import { captureConfig, loadSettings } from "../shared/settings";
 import { computeStitchLayout } from "../capture/geometry";
 import { broadcast, session, resetSession, fail } from "./session";
 
@@ -84,7 +84,7 @@ export async function beginCapture(
   rect: Rect | null,
 ): Promise<{ started: boolean; reason?: string }> {
   const settings = await loadSettings();
-  const { settleMs, overlapPx } = presetConfig(settings);
+  const { settleMs, overlapPx } = captureConfig(settings);
   const tab = await chrome.tabs.get(tabId).catch(() => null);
 
   session.state = "capturing";
@@ -103,7 +103,6 @@ export async function beginCapture(
 
   const payload: PageStartCapturePayload = {
     rect,
-    preset: settings.preset,
     settleMs,
     overlapPx,
     sticky: settings.sticky,
