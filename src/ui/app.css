@@ -131,6 +131,23 @@
   font: 400 12px/16px var(--font);
 }
 
+/* 空闲页：分组之间留白，别让动作按钮、分隔线和最近列表挤成一坨 */
+#idleView {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.recent-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* M3 动作按钮 */
 .action {
   display: flex;

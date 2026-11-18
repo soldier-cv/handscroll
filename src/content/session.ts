@@ -26,6 +26,46 @@ export function measure(): PageMeasure {
   };
 }
 
+/**
+ * 有些页面写了 `html { scroll-behavior: smooth }`，`window.scrollTo` 会变成慢动画。
+ * 而 waitForStable 只看图片与布局高度，动画期间这两样都「稳定」，于是每帧都在
+ * 几乎同一个位置抓 —— 用户看到的就是「框完之后页面不滚，结果只有一屏」。
+ * 采集期间临时把 scroll-behavior 压成 auto（含 !important 的页面样式也能压住），
+ * 结束时按原值原优先级还原。
+ */
+export function forceInstantScroll(): () => void {
+  const targets = Array.from(
+    new Set([document.documentElement, document.body].filter(Boolean)),
+  ) as HTMLElement[];
+  const saved = targets.map((el) => ({
+    el,
+    value: el.style.getPropertyValue("scroll-behavior"),
+    priority: el.style.getPropertyPriority("scroll-behavior"),
+  }));
+  for (const { el } of saved) el.style.setProperty("scroll-behavior", "auto", "important");
+  return () => {
+    for (const { el, value, priority } of saved) {
+      if (value) el.style.setProperty("scroll-behavior", value, priority);
+      else el.style.removeProperty("scroll-behavior");
+    }
+  };
+}
+
+/** 等滚动真的落到目标位置；到不了（页面到底/到顶）时连续两帧不动就放行。 */
+export async function waitForScroll(target: number, maxMs = 600): Promise<void> {
+  const start = performance.now();
+  let last = Number.NaN;
+  let still = 0;
+  while (performance.now() - start < maxMs) {
+    const y = window.scrollY;
+    if (Math.abs(y - target) <= 1) return;
+    still = Math.abs(y - last) < 0.5 ? still + 1 : 0;
+    if (still >= 2) return;
+    last = y;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
 /** 自适应等待：没有待加载图片 + 连续两帧布局高度不变，最多等 maxMs。 */
 export async function waitForStable(maxMs: number): Promise<void> {
   const start = performance.now();
@@ -113,6 +153,7 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
     });
     const frames: FrameMeta[] = [];
     const restoreSticky = payload.sticky === "hide" ? hideSticky() : () => {};
+    const restoreScroll = forceInstantScroll();
     const blockKeys = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -131,6 +172,7 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
         if (cancelled) break;
         const target = plan.positions[i]!;
         window.scrollTo(0, target);
+        await waitForScroll(target);
         await waitForStable(payload.settleMs);
 
         const docY = window.scrollY;
@@ -170,6 +212,8 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
       window.removeEventListener("keydown", blockKeys, true);
       restoreSticky();
       window.scrollTo(initialScrollX, initialScrollY);
+      // 先滚回原位再还原 scroll-behavior，避免还原时触发一次平滑滚动
+      restoreScroll();
       // 覆盖层常驻复用：只隐藏，不销毁，否则下一次框选 / 采集会拿到失效实例
       overlay.hideAll();
     }

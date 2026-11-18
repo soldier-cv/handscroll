@@ -43,7 +43,7 @@
       <p class="warn" id="notice" hidden></p>
 
       <section id="idleView">
-        <div style="display: flex; flex-direction: column; gap: 10px">
+        <div class="actions">
           <button class="action primary" id="doCapture" type="button">
             <span class="glyph">
               <svg viewBox="0 0 24 24">
@@ -73,11 +73,13 @@
         </div>
 
         <div class="divider"></div>
-        <div class="list-head">
-          <span id="recentLabel">最近 0</span>
-          <button class="text-btn" id="seeAll" type="button">全部</button>
+        <div class="recent-group">
+          <div class="list-head">
+            <span id="recentLabel">最近 0</span>
+            <button class="text-btn" id="seeAll" type="button">全部</button>
+          </div>
+          <div class="card" id="recent"></div>
         </div>
-        <div class="card" id="recent"></div>
       </section>
 
       <section id="recordView" class="status-card" hidden>
