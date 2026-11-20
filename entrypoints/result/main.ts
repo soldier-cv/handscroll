@@ -6,6 +6,7 @@ import { formatBytes, formatDuration } from "../../src/capture/geometry";
 import { renderLongImage } from "../../src/capture/stitch";
 import { ResultAnnotator } from "../../src/capture/annotate-result";
 import { canExportGif, encodeGif } from "../../src/capture/gif";
+import { fillThumb, loadThumbUrls, releaseThumbUrls } from "../../src/ui/thumbs";
 import type { StoredItem, ItemSummary } from "../../src/shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -92,7 +93,11 @@ async function renderList(): Promise<void> {
   $("toolbar").replaceChildren();
   setHeader("全部结果", "");
 
+  releaseThumbUrls();
   const items: ItemSummary[] = await listItems(50).catch(() => []);
+  const thumbUrls = await loadThumbUrls(items.map((item) => item.id)).catch(
+    (): Record<string, string> => ({}),
+  );
   $("meta").textContent = `${items.length} 项 · 只存在这台机器上`;
 
   if (items.length === 0) {
@@ -105,12 +110,14 @@ async function renderList(): Promise<void> {
   const card = document.createElement("div");
   card.className = "listcard";
   for (const item of items) {
-    const row = document.createElement("button");
-    row.type = "button";
+    const row = document.createElement("div");
     row.className = "list-row";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "row-open";
     const thumb = document.createElement("span");
     thumb.className = "thumb";
-    thumb.textContent = item.kind === "image" ? "图" : "片";
+    fillThumb(thumb, thumbUrls[item.id], item.kind === "image" ? "图" : "片");
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = item.name;
@@ -120,10 +127,11 @@ async function renderList(): Promise<void> {
       item.kind === "image"
         ? `${item.width}×${item.height}`
         : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`;
-    row.append(thumb, name, meta);
-    row.addEventListener("click", () => {
+    open.append(thumb, name, meta);
+    open.addEventListener("click", () => {
       window.location.href = `result.html?id=${encodeURIComponent(item.id)}`;
     });
+    row.append(open);
     card.append(row);
   }
   viewer.append(card);
@@ -487,7 +495,12 @@ async function download(): Promise<void> {
 }
 
 async function remove(id: string): Promise<void> {
-  await deleteItem(id);
+  try {
+    await deleteItem(id);
+  } catch (error) {
+    notice(`删除失败：${String(error)}`);
+    return;
+  }
   window.location.href = "result.html?list=1";
 }
 

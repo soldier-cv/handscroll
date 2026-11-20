@@ -9,8 +9,16 @@
 
 import { MSG, onMessages, send } from "../shared/messages";
 import type { RecStartPayload, RecStartedReply } from "../shared/messages";
-import { appendChunk, clearChunks, downloadBlob, putItem, readChunks } from "../shared/db";
+import {
+  appendChunk,
+  clearChunks,
+  downloadBlob,
+  putItem,
+  putThumb,
+  readChunks,
+} from "../shared/db";
 import type { StoredItem } from "../shared/types";
+import { videoThumb } from "../capture/thumbnail";
 import { resolveAudioPlan } from "../recorder/audio-plan";
 import { MP4_MIME } from "../shared/settings";
 
@@ -232,6 +240,8 @@ async function finish(): Promise<void> {
       source: payload.source,
     };
     await putItem(item);
+    const poster = await videoThumb(blob, durationMs);
+    if (poster) await putThumb(item.id, poster);
     if (payload.quickMode) {
       const ext = item.mime.includes("mp4") ? "mp4" : "webm";
       downloadBlob(blob, `${safeName(item.name)}.${ext}`);

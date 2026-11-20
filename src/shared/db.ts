@@ -10,10 +10,11 @@ import type { ItemSummary, StoredItem } from "./types";
 import { summarize } from "./types";
 
 const DB_NAME = "handscroll";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = "items";
 const INDEX_CREATED = "by_created";
 const CHUNKS = "chunks";
+const THUMBS = "thumbs";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -28,12 +29,20 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(CHUNKS)) {
         db.createObjectStore(CHUNKS, { keyPath: "key" });
       }
+      // 列表缩略图：与结果同批落库，列表只读小图不碰原图 / 录像 Blob
+      if (!db.objectStoreNames.contains(THUMBS)) {
+        db.createObjectStore(THUMBS, { keyPath: "id" });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
+/**
+ * 等事务真正提交才 resolve。只等 request.onsuccess 会在调用方立刻导航 /
+ * 关页时把事务中断，表现为「删了又回来」。
+ */
 function tx<T>(
   storeName: string,
   mode: IDBTransactionMode,
@@ -43,11 +52,38 @@ function tx<T>(
     (db) =>
       new Promise<T>((resolve, reject) => {
         const transaction = db.transaction(storeName, mode);
+        let result: T | undefined;
         const request = run(transaction.objectStore(storeName));
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          result = request.result;
+        };
         request.onerror = () => reject(request.error);
-        transaction.oncomplete = () => db.close();
+        transaction.oncomplete = () => {
+          db.close();
+          resolve(result as T);
+        };
         transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error ?? new Error("事务被中断"));
+      }),
+  );
+}
+
+/** 跨 store 的原子写：删结果时 items / chunks / thumbs 必须一起提交。 */
+function writeStores(
+  storeNames: string[],
+  run: (transaction: IDBTransaction) => void,
+): Promise<void> {
+  return openDb().then(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeNames, "readwrite");
+        run(transaction);
+        transaction.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error ?? new Error("事务被中断"));
       }),
   );
 }
@@ -78,7 +114,37 @@ export async function renameItem(id: string, name: string): Promise<void> {
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  await tx(STORE, "readwrite", (store) => store.delete(id) as IDBRequest<undefined>);
+  await writeStores([STORE, CHUNKS, THUMBS], (transaction) => {
+    transaction.objectStore(STORE).delete(id);
+    transaction.objectStore(CHUNKS).delete(chunkRange(id));
+    transaction.objectStore(THUMBS).delete(id);
+  });
+}
+
+export async function putThumb(id: string, blob: Blob): Promise<void> {
+  await tx(THUMBS, "readwrite", (store) => store.put({ id, blob }) as IDBRequest<IDBValidKey>);
+}
+
+export async function listThumbs(ids: string[]): Promise<Record<string, Blob>> {
+  if (ids.length === 0) return {};
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(THUMBS, "readonly");
+    const store = transaction.objectStore(THUMBS);
+    const found: Record<string, Blob> = {};
+    for (const id of ids) {
+      const request = store.get(id) as IDBRequest<{ id: string; blob: Blob } | undefined>;
+      request.onsuccess = () => {
+        if (request.result?.blob) found[id] = request.result.blob;
+      };
+    }
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(found);
+    };
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error("事务被中断"));
+  });
 }
 
 /**
@@ -86,6 +152,8 @@ export async function deleteItem(id: string): Promise<void> {
  * key 用零填充的序号，cursor 按 key 顺序读出来就是时间顺序。
  */
 const chunkKey = (itemId: string, index: number) => `${itemId}:${String(index).padStart(6, "0")}`;
+const chunkRange = (itemId: string) =>
+  IDBKeyRange.bound(chunkKey(itemId, 0), chunkKey(itemId, 999_999));
 
 export async function appendChunk(itemId: string, index: number, blob: Blob): Promise<void> {
   await tx(
@@ -100,7 +168,7 @@ export async function readChunks(itemId: string): Promise<Blob[]> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(CHUNKS, "readonly");
-    const range = IDBKeyRange.bound(chunkKey(itemId, 0), chunkKey(itemId, 999_999));
+    const range = chunkRange(itemId);
     const request = transaction.objectStore(CHUNKS).openCursor(range);
     const blobs: Blob[] = [];
     request.onsuccess = () => {
@@ -124,7 +192,7 @@ export async function clearChunks(itemId: string): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(CHUNKS, "readwrite");
-    const range = IDBKeyRange.bound(chunkKey(itemId, 0), chunkKey(itemId, 999_999));
+    const range = chunkRange(itemId);
     const request = transaction.objectStore(CHUNKS).openCursor(range);
     request.onsuccess = () => {
       const cursor = request.result;
@@ -168,32 +236,37 @@ export async function listItems(limit = 20): Promise<ItemSummary[]> {
   });
 }
 
-/** 自动清理：只删过期条目，0 表示关闭。 */
+/** 自动清理：只删过期条目及其分片 / 缩略图，0 表示关闭。 */
 export async function pruneItems(retentionDays: number): Promise<number> {
   if (retentionDays <= 0) return 0;
   const cutoff = Date.now() - retentionDays * 86_400_000;
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE, "readwrite");
+  const ids = await new Promise<string[]>((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readonly");
     const index = transaction.objectStore(STORE).index(INDEX_CREATED);
-    const request = index.openCursor(IDBKeyRange.upperBound(cutoff));
-    let removed = 0;
+    const request = index.openKeyCursor(IDBKeyRange.upperBound(cutoff));
+    const found: string[] = [];
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) {
-        db.close();
-        resolve(removed);
+        resolve(found);
         return;
       }
-      cursor.delete();
-      removed += 1;
+      found.push(String(cursor.primaryKey));
       cursor.continue();
     };
-    request.onerror = () => {
-      db.close();
-      reject(request.error);
-    };
+    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => db.close();
   });
+  if (ids.length === 0) return 0;
+  await writeStores([STORE, CHUNKS, THUMBS], (transaction) => {
+    for (const id of ids) {
+      transaction.objectStore(STORE).delete(id);
+      transaction.objectStore(CHUNKS).delete(chunkRange(id));
+      transaction.objectStore(THUMBS).delete(id);
+    }
+  });
+  return ids.length;
 }
 
 /** dataUrl → Blob，避免把上兆的 base64 字符串长期留在内存。 */

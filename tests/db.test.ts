@@ -6,9 +6,11 @@ import {
   deleteItem,
   getItem,
   listItems,
+  listThumbs,
   makeId,
   pruneItems,
   putItem,
+  putThumb,
   readChunks,
 } from "../src/shared/db";
 import type { StoredItem } from "../src/shared/types";
@@ -53,6 +55,35 @@ describe("IndexedDB 结果存储", () => {
 
   it("makeId 每次都不同", () => {
     expect(makeId()).not.toBe(makeId());
+  });
+
+  it("删除结果时分片与缩略图一并清掉", async () => {
+    const id = makeId();
+    await putItem(item(id, Date.now()));
+    await appendChunk(id, 0, new Blob(["x"]));
+    await putThumb(id, new Blob(["t"]));
+    expect((await listThumbs([id]))[id]).toBeDefined();
+    expect(await readChunks(id)).toHaveLength(1);
+
+    await deleteItem(id);
+
+    expect(await getItem(id)).toBeUndefined();
+    expect((await listThumbs([id]))[id]).toBeUndefined();
+    expect(await readChunks(id)).toEqual([]);
+  });
+
+  it("自动清理也会删掉过期条目的缩略图", async () => {
+    const now = Date.now();
+    const oldId = makeId();
+    const freshId = makeId();
+    await putItem(item(oldId, now - 10 * 86_400_000));
+    await putItem(item(freshId, now));
+    await putThumb(oldId, new Blob(["old"]));
+    await putThumb(freshId, new Blob(["fresh"]));
+
+    expect(await pruneItems(7)).toBe(1);
+    expect((await listThumbs([oldId, freshId]))[oldId]).toBeUndefined();
+    expect((await listThumbs([oldId, freshId]))[freshId]).toBeDefined();
   });
 });
 

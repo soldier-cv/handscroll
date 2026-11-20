@@ -4,6 +4,7 @@ import type { StatusPayload } from "../../src/shared/messages";
 import type { ItemSummary } from "../../src/shared/types";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
 import { loadSettings } from "../../src/shared/settings";
+import { fillThumb, loadThumbUrls, releaseThumbUrls } from "../../src/ui/thumbs";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -31,6 +32,7 @@ async function refreshRecent(): Promise<void> {
   const items = reply?.items ?? [];
   const host = $("recent");
   host.replaceChildren();
+  releaseThumbUrls();
   $("recentLabel").textContent = `${mode === "full" ? "最近" : "最近用的框"} ${items.length}`;
   if (items.length === 0) {
     const empty = document.createElement("div");
@@ -39,13 +41,17 @@ async function refreshRecent(): Promise<void> {
     host.append(empty);
     return;
   }
+  const urls = await loadThumbUrls(items.map((item) => item.id));
   for (const item of items) {
-    const row = document.createElement("button");
-    row.type = "button";
+    const row = document.createElement("div");
     row.className = "list-row";
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "row-open";
     const thumb = document.createElement("span");
     thumb.className = "thumb";
-    thumb.textContent = item.kind === "image" ? "图" : "片";
+    fillThumb(thumb, urls[item.id], item.kind === "image" ? "图" : "片");
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = item.name;
@@ -55,8 +61,28 @@ async function refreshRecent(): Promise<void> {
       item.kind === "image"
         ? `${item.width}×${item.height}`
         : `${formatDuration(item.durationMs ?? 0)}  ${formatBytes(item.size)}`;
-    row.append(thumb, name, meta);
-    row.addEventListener("click", () => void send(MSG.UI_OPEN_RESULT, { id: item.id }));
+    open.append(thumb, name, meta);
+    open.addEventListener("click", () => void send(MSG.UI_OPEN_RESULT, { id: item.id }));
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "row-del";
+    del.textContent = "×";
+    del.title = "删除";
+    let armed = false;
+    del.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = "确认";
+        del.classList.add("armed");
+        return;
+      }
+      armed = false;
+      del.disabled = true;
+      void send(MSG.UI_DELETE, { id: item.id }).then(() => void refreshRecent());
+    });
+
+    row.append(open, del);
     host.append(row);
   }
 }

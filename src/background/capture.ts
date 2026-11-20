@@ -11,9 +11,10 @@ import {
   type Rect,
   type StoredItem,
 } from "../shared/types";
-import { dataUrlToBlob, makeId, putItem } from "../shared/db";
+import { dataUrlToBlob, makeId, putItem, putThumb } from "../shared/db";
 import { captureConfig, loadSettings } from "../shared/settings";
 import { computeStitchLayout } from "../capture/geometry";
+import { imageThumb } from "../capture/thumbnail";
 import { broadcast, session, resetSession, fail } from "./session";
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -190,6 +191,10 @@ export async function finishCapture(done: CaptureDonePayload): Promise<{ id: str
   };
   try {
     await putItem(item);
+    if (blobs[0]) {
+      const thumb = await imageThumb(blobs[0]);
+      if (thumb) await putThumb(item.id, thumb);
+    }
   } catch (error) {
     await fail(`结果没能保存到本地：${String(error)}`);
   }
