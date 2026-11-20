@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { forceInstantScroll } from "../src/content/session";
+import { easeInOutCubic, forceInstantScroll, scrollDuration } from "../src/content/session";
+
+describe("缓动滚动参数", () => {
+  it("时长随距离增长并夹在 180–360ms", () => {
+    expect(scrollDuration(0)).toBe(180);
+    expect(scrollDuration(100)).toBe(180);
+    expect(scrollDuration(1000)).toBe(350);
+    expect(scrollDuration(10000)).toBe(360);
+  });
+
+  it("缓动曲线两端平滑、中点恰好走一半", () => {
+    expect(easeInOutCubic(0)).toBe(0);
+    expect(easeInOutCubic(0.5)).toBeCloseTo(0.5);
+    expect(easeInOutCubic(1)).toBe(1);
+  });
+});
 
 /** 只模拟 style 上被用到的几个方法，够验证 !important 覆盖与还原。 */
 function fakeElement(initial: string, priority = "") {

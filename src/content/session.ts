@@ -66,6 +66,39 @@ export async function waitForScroll(target: number, maxMs = 600): Promise<void> 
   }
 }
 
+/** 缓动参数抽成纯函数，便于单测；时长按距离线性增长并夹在 180–360ms。 */
+export function scrollDuration(distance: number): number {
+  return clamp(Math.abs(distance) * 0.35, 180, 360);
+}
+
+export function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/**
+ * 用 rAF 把页面平滑滚到目标位置。采集本身靠 captureVisibleTab 抓视口，
+ * 滚动只是给用户看的视觉效果，所以动画期间不抓帧，结束后再走原有稳定等待。
+ */
+export function animateScroll(target: number, isCancelled?: () => boolean): Promise<void> {
+  const from = window.scrollY;
+  if (Math.abs(target - from) < 1) return Promise.resolve();
+  const duration = scrollDuration(target - from);
+  const started = performance.now();
+  return new Promise((resolve) => {
+    const step = (now: number) => {
+      if (isCancelled?.()) {
+        resolve();
+        return;
+      }
+      const t = clamp((now - started) / duration, 0, 1);
+      window.scrollTo(0, from + (target - from) * easeInOutCubic(t));
+      if (t < 1) requestAnimationFrame(step);
+      else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 /** 自适应等待：没有待加载图片 + 连续两帧布局高度不变，最多等 maxMs。 */
 export async function waitForStable(maxMs: number): Promise<void> {
   const start = performance.now();
@@ -171,7 +204,7 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
       for (let i = 0; i < plan.positions.length; i += 1) {
         if (cancelled) break;
         const target = plan.positions[i]!;
-        window.scrollTo(0, target);
+        await animateScroll(target, () => cancelled);
         await waitForScroll(target);
         await waitForStable(payload.settleMs);
 
