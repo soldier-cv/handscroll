@@ -17,8 +17,9 @@ const CHROME =
   process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 
 const svg = readFileSync(join(DIR, "handscroll-icon.svg"), "utf8");
-const outDir = join(ROOT, "assets", "icons");
-mkdirSync(outDir, { recursive: true });
+// 源图与运行时副本都要更新：public/icons 才是真正进扩展包的那份。
+const outDirs = [join(ROOT, "assets", "icons"), join(ROOT, "public", "icons")];
+for (const dir of outDirs) mkdirSync(dir, { recursive: true });
 
 for (const size of SIZES) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -26,25 +27,27 @@ for (const size of SIZES) {
     svg{display:block;width:${size}px;height:${size}px}
   </style></head><body>${svg}</body></html>`;
   const htmlPath = join(DIR, `.icon-${size}.html`);
-  const pngPath = join(outDir, `icon${size}.png`);
   writeFileSync(htmlPath, html);
   try {
-    execFileSync(
-      CHROME,
-      [
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--hide-scrollbars",
-        "--force-device-scale-factor=1",
-        "--default-background-color=00000000",
-        `--window-size=${size},${size}`,
-        `--screenshot=${pngPath}`,
-        `file:///${htmlPath.replace(/\\/g, "/")}`,
-      ],
-      { stdio: "ignore" },
-    );
-    console.log(`wrote icon${size}.png`);
+    for (const outDir of outDirs) {
+      const pngPath = join(outDir, `icon${size}.png`);
+      execFileSync(
+        CHROME,
+        [
+          "--headless=new",
+          "--disable-gpu",
+          "--no-sandbox",
+          "--hide-scrollbars",
+          "--force-device-scale-factor=1",
+          "--default-background-color=00000000",
+          `--window-size=${size},${size}`,
+          `--screenshot=${pngPath}`,
+          `file:///${htmlPath.replace(/\\/g, "/")}`,
+        ],
+        { stdio: "ignore" },
+      );
+      console.log(`wrote ${pngPath}`);
+    }
   } finally {
     unlinkSync(htmlPath);
   }

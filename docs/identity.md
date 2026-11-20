@@ -40,9 +40,9 @@
 ┌────────────────────────────────────┐  256 × 256
 │        ┌──────────────────┐        │
 │        │██████████████████│        │  实心方印 176 × 176（40..216）
-│        │███  ┌──┐     ████│        │  圆角 40，一色填满
-│        │███  │ R│   ╱ ████│        │  R 高 112，笔画 28（挖空）
-│        │███  └──┘  ╱  ████│        │  碗心填回靛蓝 34 × 22
+│        │███ ┌──┐     ████│        │  圆角 40，一色填满
+│        │███ │ R│    ╱ ████│        │  R 高 129，笔画 32（挖空）
+│        │███ └──┘   ╱ ████│        │  碗心填回靛蓝 39 × 25
 │        └──────────────────┘        │
 └────────────────────────────────────┘
 ```
@@ -53,10 +53,12 @@
 | 印身 | `40 … 216`（边长 176） | 实心填满，四周留白 40 |
 | 印身圆角 | `40` | 22.7% 边长；与旧墨印一致 |
 | 描边 | 无 | 空心描边方案已弃用（16px 看不见） |
-| R 竖笔 | `x 76…104, y 72…184`，宽 28 | 笔画宽度统一，不用系统字体 |
-| R 碗 | `x 76…160, y 72…130`，圆角 28 | 与竖笔同宽，右端半圆收口 |
-| R 斜腿 | 从 `(112,118)` 到 `(176,184)` | 起点埋进碗里，没有断缝 |
-| 碗心 | `x 104…138, y 96…118`，圆角 7 | **挖空**，不是白纸遮盖 |
+| R 竖笔 | `x 68…100, y 64…193`，宽 32 | 笔画宽度统一，不用系统字体 |
+| R 碗 | `x 68…165, y 64…131`，圆角 33 | 与竖笔同宽，右端半圆收口 |
+| R 斜腿 | 从 `(110,116)` 到 `(183,192)` | 起点埋进碗里，没有断缝 |
+| 碗心 | `x 100…139, y 91…116`，圆角 8 | **挖空**，不是白纸遮盖 |
+
+R 相对初版绕印心 `(128,128)` 放大 **1.15×**：工具栏 16px 下原来的 R 偏小、笔画细到不醒目；放大后上下仍留约 24 单位印边，挖空不会顶破印身。
 
 ### 3.2 为什么 R 是挖空
 
@@ -68,13 +70,13 @@
 
 ```bash
 node assets/logo/build-mark.mjs       # 母版：icon / mark / mark-paper
-node assets/logo/build-icons.mjs      # 从 SVG 出 16/32/48/128/512 透明 PNG
+node assets/logo/build-icons.mjs      # 从 SVG 出 16/32/48/128/512 透明 PNG，同时写 assets/icons 与 public/icons
 python assets/logo/build-favicon.py   # favicon.ico（根目录 + public）
 python assets/logo/build-lockup.py --font "C:/Windows/Fonts/NotoSerifSC-VF.ttf"
 python assets/logo/build-preview.py   # 总览页 kit.html
 ```
 
-几何常量集中在 `build-mark.mjs` 的 `SEAL` / `LETTER`，换色只改 `INDIGO` / `PAPER`。`build-icons.mjs` 用本机 Chrome 无头截图，可用 `CHROME_PATH` 指定可执行文件；它保证 PNG 与 SVG 永远同源。
+几何常量集中在 `build-mark.mjs` 的 `SEAL` / `LETTER`，换色只改 `INDIGO` / `PAPER`。`build-icons.mjs` 用本机 Chrome 无头截图，可用 `CHROME_PATH` 指定可执行文件；它同时写源图 `assets/icons/` 和运行时副本 `public/icons/`，保证 PNG 与 SVG、源图与进包资源永远同源。
 
 ---
 
@@ -147,7 +149,7 @@ python assets/logo/build-preview.py   # 总览页 kit.html
 
 1. 不旋转、不镜像、不倾斜印框与 R。
 2. 不把印框填实、不给 R 加衬线或描边、不把碗心填死。
-3. 不改圆角（40/176）与 R 的笔画宽度（28）——16px 下会糊成一坨。
+3. 不改圆角（40/176）与 R 的笔画宽度（32）——16px 下会糊成一坨。
 4. 不单独缩放 R 与印框；两者的比例是固定的。
 5. 不改字标的字体、字重、字距；不在「长卷」里加字。
 6. 不在印里塞第二个图形：框里只有 R 一件事。
@@ -160,7 +162,7 @@ python assets/logo/build-preview.py   # 总览页 kit.html
 
 | 文件 | 用途 |
 | --- | --- |
-| `assets/logo/handscroll-icon.svg` | 主图标（空心印框 + 实心 R），靛蓝 |
+| `assets/logo/handscroll-icon.svg` | 主图标（实心方印 + 挖空 R），靛蓝 |
 | `assets/logo/handscroll-mark.svg` | 字母 R 符号，靛蓝 |
 | `assets/logo/handscroll-mark-paper.svg` | 字母 R 符号，纸色（反白） |
 | `assets/logo/handscroll-lockup-h.svg` | 横排组合 |

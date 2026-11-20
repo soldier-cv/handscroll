@@ -4,6 +4,7 @@
  * 标记是「记录」的 R：一枚实心圆角方印，R 从印里挖出来。
  *   - 印身：176×176（inset 40），圆角 40，实心靛蓝
  *   - R：竖笔 + 碗 + 斜腿，统一笔画宽度，负形挖空；碗心保留靛蓝
+ *   - R 围绕印心 (128,128) 放大 1.15 倍：16px 工具栏上原来的 R 显得偏小
  *   - 一色一形；实心方印在 16px 工具栏上比空心框可靠得多（空心框会细到看不见）
  *
  * 为什么是 R：记录（Record / 存档）。印章本身就是「存下来」的动作。
@@ -21,11 +22,12 @@ const DIR = dirname(fileURLToPath(import.meta.url));
 const INDIGO = "#3B5BDB";
 const PAPER = "#EDE6D6";
 const SEAL = { inset: 40, radius: 40 };
+// R 相对初版放大 1.15×（绕印心 128,128）：工具栏 16px 下笔画更清楚。
 const LETTER = {
-  stem: { x: 76, y: 72, w: 28, h: 112, radius: 2 },
-  bowl: { x: 76, y: 72, w: 84, h: 58, radius: 28 },
-  leg: "M112 118 L176 184 L150 184 L98 142 Z",
-  hole: { x: 104, y: 96, w: 34, h: 22, radius: 7 },
+  stem: { x: 68, y: 64, w: 32, h: 129, radius: 2 },
+  bowl: { x: 68, y: 64, w: 97, h: 67, radius: 33 },
+  leg: "M110 116 L183 192 L153 192 L94 144 Z",
+  hole: { x: 100, y: 91, w: 39, h: 25, radius: 8 },
 };
 
 function roundRect({ x, y, w, h, radius: r }) {
@@ -89,7 +91,7 @@ const svg = (title, body) =>
 `;
 
 const files = {
-  // 主图标：空心印框 + 实心 R。工具栏、扩展管理页、商店都用它。
+  // 主图标：实心方印 + 挖空 R。工具栏、扩展管理页、商店都用它。
   "handscroll-icon.svg": svg("长卷 handscroll", sealFill(INDIGO)),
   // 符号：只有字母 R，用于文档、深色底另取 paper 版。
   "handscroll-mark.svg": svg("长卷 符号", letterGroup(INDIGO)),
