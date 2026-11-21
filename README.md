@@ -33,7 +33,7 @@
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.9-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.10-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,7 +43,7 @@ npm run zip            # 产出 .output/handscroll-1.2.9-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.9-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.10-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
 从 Release 升级时，把本地路径换成设置页给出的下载命令（`iwr <Release 附件地址> -OutFile "$env:TEMP\hs.zip"`）再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
@@ -111,7 +111,7 @@ handscroll/
     capture/               geometry（纯函数）/ stitch（canvas 拼接）
     recorder/              audio-plan.ts（3 源 × 4 档音频决策，纯函数）
     offscreen/             MediaRecorder、屏幕 / 标签页 / 框选裁切
-    ui/                    tokens.css / app.css（iOS 风格）
+    ui/                    tokens.css / app.css（克制的 Material Design 3）
   tests/                   6 个测试文件（几何 / 设置 / db / 音频 / 版本 / 后台更新）
   .github/workflows/       ci.yml（校验）/ release.yml（GitHub + Gitee 发版）/ sync-gitee.yml（源码镜像）
   assets/logo/             标志母版、生成器、过程稿
@@ -138,7 +138,7 @@ handscroll/
 
 ```bash
 npm run check
-npm run zip          # .output/handscroll-1.2.9-chrome.zip，与 Release 附件同名
+npm run zip          # .output/handscroll-1.2.10-chrome.zip，与 Release 附件同名
 ```
 
 **Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。
@@ -168,7 +168,7 @@ npm run zip          # .output/handscroll-1.2.9-chrome.zip，与 Release 附件�
 
 各场景该用哪一组取值、默认值为什么这样定，见 [`docs/scenarios.md`](docs/scenarios.md)。录制 HUD 会显示本次实际生效的来源 / 帧率 / 清晰度 / 音频档位；要了声音却没拿到音轨时当场说明，不静默产出无声视频。
 
-v1.1 起**不再占用全局快捷键**（`chrome.commands` 已移除），统一从工具栏图标进入；界面为 iOS 风格（系统蓝、分组圆角卡片），结果页铺满标签页并支持缩放 / 拖拽 / 裁剪。
+v1.1 起**不再占用全局快捷键**（`chrome.commands` 已移除），统一从工具栏图标进入；界面为克制的 Material Design 3（深靛蓝只给主行动、朱砂只给录制中，小圆角 + 细描边），结果页铺满标签页并支持缩放 / 拖拽 / 裁剪。
 
 ### 权限
 
