@@ -1,18 +1,19 @@
-/** 覆盖层样式（iOS 风格）。全部关进 Shadow DOM，页面自己的 CSS 碰不到它。 */
+/** 覆盖层样式。全部关进 Shadow DOM，页面自己的 CSS 碰不到它。
+ *  视觉与扩展面板同族：深墨底 + 一个克制的靛蓝强调，朱砂只给录制中。 */
 
 export const OVERLAY_CSS = `
 :host {
-  --hs-tint: #0a84ff;
-  --hs-tint-press: #0070e0;
-  --hs-red: #ff453a;
+  --hs-tint: #6d86d6;
+  --hs-tint-press: #5a72c0;
+  --hs-red: #c4565b;
   all: initial;
   position: fixed;
   inset: 0;
   z-index: 2147483647;
   /* 关键：默认不拦截页面点击，录制时用户仍能正常操作页面；只有活动层会命中 */
   pointer-events: none;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: #fff;
+  font: 13px/1.5 -apple-system, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #f4f5f9;
 }
 * { box-sizing: border-box; }
 .hs-layer, .hs-capture, .hs-hud-wrap { position: fixed; inset: 0; }
@@ -22,15 +23,15 @@ export const OVERLAY_CSS = `
 .hs-capture { pointer-events: auto; }
 .hs-hud-wrap { pointer-events: none; display: flex; align-items: flex-start; justify-content: center; z-index: 4; }
 
-.hs-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.3); transition: opacity 140ms ease; }
+.hs-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 30%); transition: opacity 140ms ease; }
 .hs-layer.hs-selecting .hs-dim { opacity: 0; }
 
 .hs-rect {
   position: absolute;
   display: none;
-  border: 2px solid var(--hs-tint);
+  border: 1.5px solid var(--hs-tint);
   /* 框外压暗、框内原色：用超大 box-shadow 实现，一眼看得出框住了哪块 */
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 85%);
   background: transparent;
   border-radius: 2px;
 }
@@ -38,21 +39,21 @@ export const OVERLAY_CSS = `
 .hs-size {
   position: absolute; top: -30px; left: -2px;
   background: var(--hs-tint); color: #fff;
-  padding: 4px 8px; border-radius: 8px;
-  font: 600 12px/1.3 ui-monospace, "SF Mono", "SFMono-Regular", Consolas, monospace;
+  padding: 4px 8px; border-radius: var(--hs-sh-xs, 4px);
+  font: 500 11px/1.3 ui-monospace, "SF Mono", Consolas, monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
 }
 .hs-tip {
   position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
-  background: rgba(28, 28, 30, 0.82);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px; padding: 8px 16px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  background: rgb(30 33 41 / 86%);
+  -webkit-backdrop-filter: saturate(150%) blur(18px);
+  backdrop-filter: saturate(150%) blur(18px);
+  color: #f4f5f9;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 9px; padding: 8px 14px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
   white-space: nowrap; z-index: 2;
 }
 .hs-tip b { font-weight: 600; }
@@ -66,85 +67,86 @@ export const OVERLAY_CSS = `
 
 .hs-bar {
   position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 12px;
-  background: rgba(28, 28, 30, 0.82);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px; padding: 10px 14px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  display: flex; align-items: center; gap: 10px;
+  background: rgb(30 33 41 / 88%);
+  -webkit-backdrop-filter: saturate(150%) blur(18px);
+  backdrop-filter: saturate(150%) blur(18px);
+  color: #f4f5f9;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 10px; padding: 9px 12px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
   pointer-events: auto; white-space: nowrap;
 }
-.hs-text { font-weight: 600; font-variant-numeric: tabular-nums; }
-.hs-meta { color: rgba(235, 235, 245, 0.6); font: 500 12px/1.4 ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
-.hs-track { width: 104px; height: 5px; background: rgba(255, 255, 255, 0.2); border-radius: 999px; overflow: hidden; }
+.hs-text { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.hs-meta { color: rgb(244 245 249 / 60%); font: 500 11px/1.4 ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.hs-track { width: 104px; height: 4px; background: rgb(255 255 255 / 18%); border-radius: 999px; overflow: hidden; }
 .hs-fill { height: 100%; width: 0; background: var(--hs-tint); border-radius: 999px; transition: width 180ms ease-out; }
 
 .hs-btn {
-  appearance: none; border: 0; background: rgba(255, 255, 255, 0.14);
-  color: #fff; border-radius: 999px; padding: 6px 14px;
-  font: inherit; font-weight: 500; cursor: pointer;
-  transition: background 120ms ease;
+  appearance: none; border: 1px solid rgb(255 255 255 / 12%); background: rgb(255 255 255 / 8%);
+  color: #f4f5f9; border-radius: 6px; padding: 5px 11px;
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
 }
-.hs-btn:hover { background: rgba(255, 255, 255, 0.24); }
-.hs-btn.solid { background: var(--hs-tint); color: #fff; }
+.hs-btn:hover { background: rgb(255 255 255 / 16%); }
+.hs-btn.solid { background: var(--hs-tint); border-color: var(--hs-tint); color: #fff; }
+.hs-btn.solid:hover { background: var(--hs-tint-press); }
 .hs-btn.danger { background: transparent; color: var(--hs-red); }
-.hs-btn.danger:hover { background: rgba(255, 69, 58, 0.16); }
+.hs-btn.danger:hover { background: rgb(196 86 91 / 14%); border-color: rgb(196 86 91 / 30%); }
 
 .hs-hud {
-  margin-top: 20px; display: flex; align-items: center; gap: 12px;
-  background: rgba(28, 28, 30, 0.82);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px; padding: 9px 14px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  margin-top: 18px; display: flex; align-items: center; gap: 10px;
+  background: rgb(30 33 41 / 88%);
+  -webkit-backdrop-filter: saturate(150%) blur(18px);
+  backdrop-filter: saturate(150%) blur(18px);
+  color: #f4f5f9;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 10px; padding: 8px 12px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
   pointer-events: auto; white-space: nowrap;
 }
 .hs-dot {
-  width: 9px; height: 9px; border-radius: 50%; background: rgba(235, 235, 245, 0.5); flex: none;
+  width: 9px; height: 9px; border-radius: 50%; background: rgb(244 245 249 / 45%); flex: none;
 }
-.hs-dot.rec { background: var(--hs-red); animation: hs-pulse 1.6s ease-in-out infinite; }
-.hs-dot.paused { background: rgba(235, 235, 245, 0.4); animation: none; }
+.hs-dot.rec { background: var(--hs-red); animation: hs-pulse 1.8s ease-in-out infinite; }
+.hs-dot.paused { background: rgb(244 245 249 / 35%); animation: none; }
 @keyframes hs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-.hs-time { font: 600 13px/1.4 ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.hs-time { font: 500 12.5px/1.4 ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
 
 /* 录制标注：默认整层不命中，开标注后才收走指针事件 */
 .hs-annotate-wrap { position: fixed; inset: 0; pointer-events: auto; z-index: 3; }
 /* HUD 在标注层之上，画到一半也能暂停 / 退出标注 */
 .hs-annotate { position: absolute; inset: 0; display: block; cursor: crosshair; touch-action: none; }
 .hs-annot-toolbar {
-  position: absolute; top: 72px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 3px;
-  background: rgba(28, 28, 30, 0.86);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px; padding: 6px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  background: rgb(30 33 41 / 90%);
+  -webkit-backdrop-filter: saturate(150%) blur(18px);
+  backdrop-filter: saturate(150%) blur(18px);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 10px; padding: 5px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
   white-space: nowrap;
 }
 .hs-annot-toolbar button {
-  appearance: none; border: 0; background: transparent; color: #fff;
-  border-radius: 9px; padding: 6px 10px; font: 500 12px/1.2 inherit;
+  appearance: none; border: 0; background: transparent; color: #f4f5f9;
+  border-radius: 6px; padding: 6px 10px; font: 500 12px/1.2 inherit;
   cursor: pointer;
 }
-.hs-annot-toolbar button:hover { background: rgba(255, 255, 255, 0.16); }
+.hs-annot-toolbar button:hover { background: rgb(255 255 255 / 12%); }
 .hs-annot-toolbar button.on { background: var(--hs-tint); color: #fff; }
 .hs-annot-toolbar button[data-color] {
   width: 22px; height: 22px; padding: 3px; border-radius: 50%;
 }
 .hs-annot-toolbar button[data-color] span {
   display: block; width: 100%; height: 100%; border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgb(255 255 255 / 55%);
 }
 .hs-annot-toolbar button[data-color].on { box-shadow: 0 0 0 2px var(--hs-tint); }
-.hs-annot-toolbar button:last-child { background: rgba(255, 255, 255, 0.14); }
+.hs-annot-toolbar button:last-child { background: rgb(255 255 255 / 10%); }
 .hs-annot-input {
   position: fixed; border: 1px solid var(--hs-tint); border-radius: 6px;
-  background: rgba(255, 255, 255, 0.96); color: #1c1c1e;
+  background: rgb(255 255 255 / 96%); color: #1c1e26;
   padding: 2px 6px; min-width: 140px; outline: none;
 }
 
@@ -165,12 +167,12 @@ export const OVERLAY_CSS = `
 }
 .hs-countdown::before {
   content: ""; position: absolute; inset: 0;
-  background: rgba(0, 0, 0, 0.24);
+  background: rgb(0 0 0 / 24%);
 }
 .hs-countdown {
   color: #fff; font: 600 96px/1 var(--font, inherit);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 6px 24px rgb(0 0 0 / 50%);
   animation: hs-count 900ms ease-out;
 }
 @keyframes hs-count {

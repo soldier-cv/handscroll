@@ -16,19 +16,15 @@
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="3" />
             <path
-              d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"
+              d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a2 2 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"
             />
           </svg>
         </button>
       </header>
 
       <div class="segmented" id="scope" role="tablist" aria-label="范围">
-        <button type="button" data-mode="full" class="on" aria-pressed="true">
-          <svg class="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>整页
-        </button>
-        <button type="button" data-mode="region" aria-pressed="false">
-          <svg class="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>框选
-        </button>
+        <button type="button" data-mode="full" class="on" aria-pressed="true">整页</button>
+        <button type="button" data-mode="region" aria-pressed="false">框选</button>
       </div>
       <p class="hint" id="scopeHint" hidden>点任一动作后，在页面上拖一个框</p>
 
@@ -48,6 +44,9 @@
               <span class="desc" id="captureDesc">自动滚到底，拼成一张</span>
             </span>
             <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+            <span class="go"
+              ><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg
+            ></span>
           </button>
           <button class="action secondary" id="doRecord" type="button">
             <span class="glyph">
@@ -65,10 +64,13 @@
         </div>
 
         <div class="divider"></div>
-        <div class="recent-group">
+        <div class="section-block">
           <div class="list-head">
-            <span id="recentLabel">最近 0</span>
-            <button class="text-btn" id="seeAll" type="button">全部</button>
+            <span class="section-label" id="recentLabel">最近</span>
+            <button class="link-btn" id="seeAll" type="button">
+              全部
+              <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+            </button>
           </div>
           <div class="card" id="recent"></div>
         </div>
@@ -85,13 +87,19 @@
           <button class="btn" id="pauseBtn" type="button">暂停</button>
           <button class="btn solid" id="stopBtn" type="button">停止并保存</button>
         </div>
-        <div class="row-actions">
-          <button class="text-btn" id="discardBtn" type="button">丢弃这段录制</button>
-          <span class="mono" id="recordSize" style="margin-left: auto; color: var(--label-3)"></span>
+        <div class="row-actions row-actions--foot">
+          <button class="link-btn muted" id="discardBtn" type="button">丢弃这段录制</button>
+          <span class="mono" id="recordSize"></span>
         </div>
       </section>
 
-      <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
+      <footer class="foot">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="10" width="14" height="10" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+        </svg>
+        <span>全部在本地处理，不上传</span>
+      </footer>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

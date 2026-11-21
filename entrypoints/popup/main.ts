@@ -8,6 +8,9 @@ import { fillThumb, loadThumbUrls, releaseThumbUrls } from "../../src/ui/thumbs"
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
+const TRASH_ICON =
+  '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+
 let mode: "full" | "region" = "full";
 let status: StatusPayload | null = null;
 let timer: number | null = null;
@@ -51,7 +54,7 @@ async function refreshRecent(): Promise<void> {
     open.className = "row-open";
     const thumb = document.createElement("span");
     thumb.className = "thumb";
-    fillThumb(thumb, urls[item.id], item.kind === "image" ? "图" : "片");
+    fillThumb(thumb, urls[item.id], item.kind === "image" ? "image" : "video");
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = item.name;
@@ -67,7 +70,7 @@ async function refreshRecent(): Promise<void> {
     const del = document.createElement("button");
     del.type = "button";
     del.className = "row-del";
-    del.textContent = "×";
+    del.innerHTML = TRASH_ICON;
     del.title = "删除";
     let armed = false;
     del.addEventListener("click", () => {

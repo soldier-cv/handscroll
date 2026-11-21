@@ -105,7 +105,7 @@ v1.2 新增：`bg:countdown`（offscreen → background → 页内 `page:countdo
 
 ## 6. 界面
 
-`src/ui/tokens.css` 是 **iOS 风格**的唯一色值来源（`--tint` / `--label*` / `--bg` / `--surface`）；`app.css` 是组件。页内覆盖层的样式字符串在 `src/content/styles.ts`，关在 Shadow DOM 里，页面 CSS 碰不到。旧文档的 `paper-*` / `ink-*` 是已作废的 C · 素墨一印，`tokens.css` 里只留兼容别名。
+`src/ui/tokens.css` 是 **克制的 Material Design 3** 的唯一色值来源（`--tint` / `--label*` / `--bg` / `--surface` 等兼容别名指向 M3 角色）；`app.css` 是组件。页内覆盖层的样式字符串在 `src/content/styles.ts`，关在 Shadow DOM 里，页面 CSS 碰不到。旧文档的 `paper-*` / `ink-*` 是已作废的 C · 素墨一印，`tokens.css` 里只留兼容别名。
 
 标志资产见 `identity.md`：SVG 在 `assets/logo/`，运行时 PNG 从 `assets/icons/` 复制到 `public/icons/`。
 

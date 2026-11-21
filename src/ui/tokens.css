@@ -1,56 +1,64 @@
-/* 长卷 · 设计 token（Material 3 色调系统）。界面色值唯一来源，改配色只改这里。 */
+/* 长卷 · 设计 token（Material 3 色调角色）。界面色值唯一来源，改配色只改这里。
+ * 视觉方向：克制的「仪器感」——中性面占绝大面积，靛蓝只给主行动，朱砂只给录制中。
+ * 旧名（--tint / --paper-* / --label-* 等）保留为兼容别名，指向同一角色。 */
 :root {
   color-scheme: light;
 
-  /* ---- M3 主色：靛蓝 primary + 朱砂 tertiary ---- */
-  --primary: #3b5bdb;
+  /* ---- M3 primary：深靛蓝，唯一强调色。比默认蓝更沉，避免模板感 ---- */
+  --primary: #3a54a6;
   --on-primary: #ffffff;
-  --primary-container: #dce3ff;
-  --on-primary-container: #001b6b;
+  --primary-container: #e9edfa;
+  --on-primary-container: #1b2c63;
 
-  --secondary: #565e71;
+  /* ---- M3 secondary：石板灰，承担中性次级（不再是薰衣草色） ---- */
+  --secondary: #5b6270;
   --on-secondary: #ffffff;
-  --secondary-container: #dae2f6;
-  --on-secondary-container: #101a38;
+  --secondary-container: #eceef3;
+  --on-secondary-container: #272b35;
 
-  --tertiary: #9c4145;
+  /* ---- M3 tertiary：朱砂，只用于录制进行中 ---- */
+  --tertiary: #a93f44;
   --on-tertiary: #ffffff;
-  --tertiary-container: #ffdadc;
-  --on-tertiary-container: #410008;
+  --tertiary-container: #f8e6e7;
+  --on-tertiary-container: #3f070b;
 
-  --error: #ba1a1a;
+  --error: #b3261e;
   --on-error: #ffffff;
-  --error-container: #ffdad6;
-  --on-error-container: #410008;
+  --error-container: #fdeceb;
+  --on-error-container: #410007;
 
-  /* ---- M3 表面：带靛蓝倾向的分层灰，不靠重阴影 ---- */
-  --surface: #f9f9ff;
-  --surface-dim: #d9d9e0;
-  --surface-bright: #f9f9ff;
+  /* ---- M3 表面：极轻冷灰分层，靠明度与 1px 描边建立层级，不靠阴影 ---- */
+  --surface: #fbfbfd;
+  --surface-dim: #dfe1e8;
+  --surface-bright: #ffffff;
   --surface-container-lowest: #ffffff;
-  --surface-container-low: #f3f3fa;
-  --surface-container: #ededf4;
-  --surface-container-high: #e7e7ee;
-  --surface-container-highest: #e1e1e8;
+  --surface-container-low: #f5f6f9;
+  --surface-container: #eef0f4;
+  --surface-container-high: #e8eaf0;
+  --surface-container-highest: #e1e4eb;
 
-  --on-surface: #1a1b20;
-  --on-surface-variant: #44474e;
-  --outline: #74777f;
-  --outline-variant: #c4c6d0;
-  --inverse-surface: #30303a;
-  --inverse-on-surface: #f5f5fa;
+  --on-surface: #1c1e26;
+  --on-surface-variant: #565b68;
+  --outline: #858b99;
+  --outline-variant: #d9dce5;
+  --inverse-surface: #2a2d35;
+  --inverse-on-surface: #f5f6fa;
 
-  --success: #2e7d5b;
-  --warning: #9a6700;
-  --canvas: #1a1b20;
-  --on-canvas: #f5f5fa;
+  --success: #2f7d5e;
+  --warning: #93690b;
+  --canvas: #181b22;
+  --on-canvas: #f4f5f9;
 
-  /* ---- M3 形状 ---- */
-  --sh-xs: 4px;
-  --sh-sm: 8px;
-  --sh-md: 12px;
-  --sh-lg: 16px;
-  --sh-xl: 28px;
+  /* ---- 微阴影：只浮起真正悬浮的东西（弹窗、下拉、选择片），不用于平铺面板 ---- */
+  --elev-1: 0 1px 2px rgb(24 27 34 / 6%), 0 2px 8px rgb(24 27 34 / 4%);
+  --elev-2: 0 2px 6px rgb(24 27 34 / 8%), 0 8px 24px rgb(24 27 34 / 6%);
+
+  /* ---- M3 形状：小半径、硬朗一点，去掉胶囊化的玩具感 ---- */
+  --sh-xs: 3px;
+  --sh-sm: 6px;
+  --sh-md: 9px;
+  --sh-lg: 12px;
+  --sh-xl: 16px;
   --sh-full: 999px;
 
   --radius-sm: var(--sh-sm);
@@ -58,25 +66,25 @@
   --radius-lg: var(--sh-lg);
   --radius-pill: var(--sh-full);
 
-  /* ---- 字体 ---- */
+  /* ---- 字体：系统栈，中文优先；字重在 CSS 里按用途给，不靠放大字号撑气质 ---- */
   --font:
-    Roboto, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
-    "PingFang SC", "Microsoft YaHei", sans-serif;
+    -apple-system, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui,
+    sans-serif;
   --mono: ui-monospace, "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
-  /* ---- 兼容别名：结果页/标注层仍用旧名，统一映射到 M3 角色 ---- */
+  /* ---- 兼容别名：结果页 / 标注层 / 覆盖层仍用旧名，统一映射到 M3 角色 ---- */
   --bg: var(--surface);
   --surface-2: var(--surface-container-low);
   --fill: var(--surface-container-high);
   --fill-2: var(--surface-dim);
-  --separator: rgba(116, 119, 127, 0.28);
+  --separator: rgb(133 139 153 / 26%);
   --separator-solid: var(--outline-variant);
   --label: var(--on-surface);
   --label-2: var(--on-surface-variant);
-  --label-3: #6f727a;
+  --label-3: #707583;
   --tint: var(--primary);
-  --tint-hover: #2f4bc4;
-  --tint-press: #23399e;
+  --tint-hover: #304890;
+  --tint-press: #263a78;
   --danger: var(--error);
 
   --paper-0: var(--surface);
@@ -86,7 +94,7 @@
   --line-2: var(--surface-dim);
   --ink: var(--on-surface);
   --ink-2: var(--on-surface-variant);
-  --ink-3: #6f727a;
+  --ink-3: #707583;
   --ink-0: var(--canvas);
   --on-ink: var(--on-canvas);
   --seal: var(--tertiary);
@@ -105,7 +113,7 @@ body {
 body {
   background: var(--surface);
   color: var(--on-surface);
-  font: 400 13px/1.45 var(--font);
+  font: 400 13px/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

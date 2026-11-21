@@ -19,21 +19,59 @@ const MAX_SCALE = 6;
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
-function button(label: string, className = "btn", onClick: () => void): HTMLButtonElement {
+const ICONS = {
+  minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  one: '<svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16"/></svg>',
+  annotate: '<svg viewBox="0 0 24 24"><path d="m4 20 4-1L19 8l-3-3L5 16zM14 6l3 3"/></svg>',
+  crop: '<svg viewBox="0 0 24 24"><path d="M6 3v15h15M3 6h15v15"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  redo: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>',
+  rename: '<svg viewBox="0 0 24 24"><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>',
+  trash:
+    '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+  exit: '<svg viewBox="0 0 24 24"><path d="M10 5H5v14h5M14 8l4 4-4 4m4-4H9"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 7"/></svg>',
+  cancel: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  gif: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 10h4v4h-2.5a1.5 1.5 0 0 1 0-3"/></svg>',
+} as const;
+
+type IconName = keyof typeof ICONS;
+
+/** 安静的工具按钮：图标 + 文案，与唯一的实心主按钮拉开层级。 */
+function toolButton(
+  label: string,
+  icon: IconName,
+  onClick: () => void,
+  options: { solid?: boolean; on?: boolean; disabled?: boolean; title?: string } = {},
+): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
-  element.className = className;
-  element.textContent = label;
+  element.className = options.solid ? "btn solid" : "tool-btn";
+  if (options.on) element.classList.add("on");
+  if (options.disabled) element.disabled = true;
+  element.title = options.title ?? label;
+  element.innerHTML = `${ICONS[icon]}<span>${label}</span>`;
   element.addEventListener("click", onClick);
   return element;
 }
 
-function rawButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
+function iconButton(icon: IconName, title: string, onClick: () => void): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
-  element.textContent = label;
+  element.className = "tool-btn";
   element.title = title;
+  element.setAttribute("aria-label", title);
+  element.innerHTML = ICONS[icon];
   element.addEventListener("click", onClick);
+  return element;
+}
+
+function separator(): HTMLElement {
+  const element = document.createElement("span");
+  element.className = "tool-sep";
   return element;
 }
 
@@ -117,7 +155,7 @@ async function renderList(): Promise<void> {
     open.className = "row-open";
     const thumb = document.createElement("span");
     thumb.className = "thumb";
-    fillThumb(thumb, thumbUrls[item.id], item.kind === "image" ? "图" : "片");
+    fillThumb(thumb, thumbUrls[item.id], item.kind === "image" ? "image" : "video");
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = item.name;
@@ -386,7 +424,7 @@ function buildToolbar(): void {
   const zoom = document.createElement("div");
   zoom.className = "zoom-group";
   zoom.append(
-    rawButton("−", "缩小", () => setScale(scale / 1.25)),
+    iconButton("minus", "缩小", () => setScale(scale / 1.25)),
     (() => {
       const label = document.createElement("span");
       label.className = "zoom-label";
@@ -394,11 +432,12 @@ function buildToolbar(): void {
       label.textContent = `${Math.round(scale * 100)}%`;
       return label;
     })(),
-    rawButton("+", "放大", () => setScale(scale * 1.25)),
-    rawButton("适应", "适应窗口宽度", () => setScale(fitScale())),
-    rawButton("100%", "原始像素", () => setScale(1)),
+    iconButton("plus", "放大", () => setScale(scale * 1.25)),
+    separator(),
+    iconButton("fit", "适应窗口宽度", () => setScale(fitScale())),
+    iconButton("one", "原始像素", () => setScale(1)),
   );
-  toolbar.append(zoom);
+  toolbar.append(zoom, separator());
 
   const spacer = document.createElement("span");
   spacer.className = "spacer";
@@ -406,34 +445,34 @@ function buildToolbar(): void {
 
   const actions = document.createElement("div");
   actions.className = "result-actions";
+  const busy = annotator.isActive() || cropMode;
+
   if (annotator.isActive()) {
-    actions.append(button("退出标注", "btn solid", () => annotator.deactivate()));
+    actions.append(toolButton("退出标注", "exit", () => annotator.deactivate(), { solid: true }));
   } else {
-    actions.append(button("标注", "btn", beginAnnotation));
+    actions.append(toolButton("标注", "annotate", beginAnnotation));
   }
   if (cropMode) {
     actions.append(
-      button("应用裁剪", "btn solid", () => void applyCrop()),
-      button("取消裁剪", "btn", endCrop),
+      toolButton("应用裁剪", "check", () => void applyCrop(), { solid: true }),
+      toolButton("取消裁剪", "cancel", endCrop),
     );
   } else {
-    actions.append(button("裁剪", "btn", beginCrop));
+    actions.append(toolButton("裁剪", "crop", beginCrop));
   }
-  actions.append(button("复制", "btn", () => void copyComposed()));
+  actions.append(toolButton("复制", "copy", () => void copyComposed()));
   actions.append(
-    button(
+    toolButton(
       "重截",
-      "btn",
+      "redo",
       () => void send(MSG.UI_CAPTURE, { mode: currentItem?.region ? "region" : "full" }),
     ),
   );
-  actions.append(button("重命名", "btn", () => void beginRename()));
-  // 一屏只留一个实心蓝主按钮：标注 / 裁剪态突出退出动作，否则突出「下载」
+  actions.append(toolButton("重命名", "rename", () => void beginRename()));
+  // 一屏只留一个实心主按钮：标注 / 裁剪态突出退出，否则突出「下载」
+  actions.append(toolButton("下载", "download", () => void download(), { solid: !busy }));
   actions.append(
-    button("下载", annotator.isActive() || cropMode ? "btn" : "btn solid", () => void download()),
-  );
-  actions.append(
-    button("删除", "btn", () => {
+    toolButton("删除", "trash", () => {
       if (currentItem) void remove(currentItem.id);
     }),
   );
@@ -540,23 +579,31 @@ function renderVideo(item: StoredItem): void {
   actions.className = "result-actions";
   const extension = item.mime.includes("mp4") ? "mp4" : "webm";
   actions.append(
-    button("重录", "btn", () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" })),
-    button("重命名", "btn", () => void beginRename()),
-    button("删除", "btn", () => void remove(item.id)),
+    toolButton("重录", "redo", () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" })),
+    toolButton("重命名", "rename", () => void beginRename()),
+    toolButton("删除", "trash", () => void remove(item.id)),
   );
-  const gifButton = button("导出 GIF", "btn", () => void exportGif(item, gifButton));
+  const gifButton = toolButton("导出 GIF", "gif", () => void exportGif(item, gifButton));
   if (!canExportGif(item.durationMs ?? 0)) {
     gifButton.disabled = true;
     gifButton.title = "GIF 仅支持 30 秒以内的片段";
   }
   actions.append(gifButton);
-  toolbar.append(spacer, actions);
   actions.append(
-    button("下载", "btn solid", () => {
-      downloadBlob(item.blobs[0]!, `${safeName($("name").textContent || item.name)}.${extension}`);
-      notice("已下载到本地");
-    }),
+    toolButton(
+      "下载",
+      "download",
+      () => {
+        downloadBlob(
+          item.blobs[0]!,
+          `${safeName($("name").textContent || item.name)}.${extension}`,
+        );
+        notice("已下载到本地");
+      },
+      { solid: true },
+    ),
   );
+  toolbar.append(spacer, actions);
   notice(`${item.width} × ${item.height} · ${extension.toUpperCase()} · 保存在本地，到期自动清理`);
 }
 
@@ -624,6 +671,9 @@ function bindViewerInteractions(): void {
 /* ------------------------------ 入口 ------------------------------ */
 async function init(): Promise<void> {
   bindViewerInteractions();
+  $("back").addEventListener("click", () => {
+    window.location.href = "result.html?list=1";
+  });
   const params = new URLSearchParams(window.location.search);
   if (params.has("list")) {
     await renderList();

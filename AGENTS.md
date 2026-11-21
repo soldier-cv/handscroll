@@ -2,7 +2,7 @@
 
 ## 0. 定位
 
-纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，v1.2.2 按 role 收敛配色，见 §5），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
+纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，v1.2.2 按 role 收敛配色，v1.2.10 收敛为「克制的仪器感」，见 §5 顶部），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
 
 ## 1. 运行环境事实
 
@@ -19,7 +19,7 @@
 
 1. **不做云服务**：不上传任何用户数据（画面 / 音频 / 结果）、不做账号体系、同步、遥测、CDN 远程字体；界面文案不出现账号、同步、上传、云端。**但允许只读地查询 GitHub / Gitee 的 Releases 元数据用于检查更新**——这是本地升级，不是云。检测：`grep -rE "fetch\(|https?://" src entrypoints` 只允许 `gitee.com` / `api.github.com` / `github.com` 的只读 GET（`releases/latest`），不得有 POST / 上传 / 其他第三方地址；下载命令里的 URL 必须由固定仓库常量 + 校验过的 tag 拼出，绝不采信响应里的 `download_url`。`optional_host_permissions` 是按需授予，默认安装零网络权限。
 2. **不用 emoji / dingbat 当图标**：文档线框用等宽 ASCII 占位（图例见 `docs/design.md` §5 开头），界面图标走文字或 SVG。检测：全仓扫描 Unicode 表情区，线框框线全部齐平。
-3. **界面走 Material Design 3**：色彩按 **role token** 组织，而不是按「用了几种颜色」评判——M3 有 26+ 标准角色，primary / secondary / tertiary / error 各有分工，同屏出现多个角色是正常的，关键是每个彩色元素都能说清自己承担哪个角色。主色靛蓝 `#3B5BDB` 用于最高强调（主按钮、选中态、链接），tonal 淡蓝是其 container 角色；第三色朱砂 `#9C4145` 用于录制与强调性点缀，`error` 红只留给真实错误，两者色相必须能区分；`--success` 是本项目自定义状态角色，只用于「本地 / 已是最新」这类明确状态。其余装饰（缩略图底、分隔、页脚）用中性 `--surface-container*` / `--outline`，不要为了好看随手给色块上色。token 唯一来源是 `src/ui/tokens.css`（旧名 `--tint` / `--label*` 等是兼容别名），形状用 `--sh-*` 圆角，字体走 M3 type scale。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），每个彩色元素都能对应到具名 role、无散落 hex、无渐变、tertiary 与 error 不混淆。
+3. **界面走 Material Design 3 的克制实现**：色彩按 **role token** 组织，而不是按「用了几种颜色」评判——M3 有 26+ 标准角色，primary / secondary / tertiary / error 各有分工，同屏出现多个角色是正常的，关键是每个彩色元素都能说清自己承担哪个角色。`--primary` 深靛蓝只给最高强调（主行动、焦点、链接），`--tertiary` 朱砂只给「正在录」，`error` 红只留给真实错误；`--secondary` 与 `--surface-container*` 走中性灰，装饰（缩略图底、分隔、页脚）不得随手给色块。不做薰衣草色、满屏胶囊、版本徽章、绿色状态点；每个视图只留一个实心主按钮，其余靠白底、1px 描边与明度分层。token 唯一来源是 `src/ui/tokens.css`（旧名 `--tint` / `--label*` 等是兼容别名），形状用 `--sh-*` 小圆角，字体走 M3 type scale。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），每个彩色元素都能对应到具名 role、无散落 hex、无渐变、tertiary 与 error 不混淆。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
 5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：`npm test` 跑通相关测试与抓帧状态验证。
 6. **界面不堆需求说明文字（§0.2）**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
@@ -57,3 +57,4 @@
 - 2026-11-18：长截图「预设」三档改为**速度滑杆**（30–100%，默认 100% = 原均衡，60% = 原稳定优先，30% = 4000ms/150px），移除快速档。`Settings.preset` → `captureSpeed`，等待上限与重叠带一起调（纯函数 `speedConfig()`，分段线性并在两端夹住）；老设置的 `preset` 在 `mergeSettings()` 里迁移。所谓「速度」其实是每屏等待上限 + 重叠带，滚动本身是瞬时 `scrollTo`，别在界面上写成滚动动画速度。
 - 2026-11-18：标志从「卷心·印」换成 **实心方印 + 挖空 R**（R = 记录 / 存档，`docs/identity.md` v2.0）：靛蓝 `--primary` 单色，不用朱砂（朱砂留给录制 `REC` 角标与 HUD）。空心印框方案在 16px 工具栏上描边细到看不见，弃用。旧「卷心·印」与竖向卷轴也弃用。母版 `build-mark.mjs` + `build-icons.mjs`（Chrome 无头出透明 PNG）+ `build-favicon.py` + `build-lockup.py`，几何常量只在母版一处。弹窗不再画静态标志，版本号从 manifest 读，不硬编码。
 - 2026-11-18：升级检查增加**浏览器判别**：`navigator.userAgent` 含 `Firefox` 判 firefox，否则 chrome（不用 `runtime.getBrowserInfo()`，Firefox 没有）。Release 资产名 `-chrome.zip` / `-firefox.zip` 按浏览器挑，优先当前浏览器、没有退回 Chrome；只认严格匹配的资产名，不采信响应 URL。当前只发 Chromium 构建（`tabCapture` + `offscreen` 是 Chromium 专有），Firefox 用户报新版本但不给命令、提示「Firefox 适配中」。
+- 2026-11-21：**界面全面重构为「克制的仪器感」**（用户要求去「小儿科」、要高级细腻），规则 3 同步改写。中性面为主，深靛蓝只给主行动与焦点、朱砂只给录制中，去掉薰衣草 / 满屏胶囊 / 版本徽章 / 绿色状态点，改小圆角 + 1px 描边 + 紧凑字阶 + SVG 线性图标；弹窗 / 设置 / 结果 / 覆盖层 HUD 统一到 `src/ui/tokens.css`。`src/ui/app.css` 整体重写，缩略图占位与删除键换图标，结果页一屏只留一个实心按钮并补返回入口。静态预览 `tools/preview/m3-*.html` 同步重写。发版 `v1.2.10`（仅补丁级，沿用视觉改动不跳 minor 的惯例）。

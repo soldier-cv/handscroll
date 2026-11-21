@@ -23,7 +23,7 @@ describe("录制角标", () => {
     setRecordingBadge(true);
     expect(calls).toEqual([
       { fn: "text", value: { text: "REC" } },
-      { fn: "color", value: { color: "#9C4145" } },
+      { fn: "color", value: { color: "#a93f44" } },
     ]);
   });
 
