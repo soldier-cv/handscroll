@@ -7,187 +7,248 @@
     <title>长卷 · 设置</title>
   </head>
   <body>
-    <div class="options">
-      <header class="page-head">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 256 256">
-            <mask id="seal-cut">
-              <rect width="256" height="256" fill="#fff" />
+    <div class="options-shell">
+      <aside class="options-rail" aria-label="设置分组">
+        <div class="rail-brand">
+          <span class="mark" aria-hidden="true">
+            <svg viewBox="0 0 256 256">
+              <mask id="seal-cut">
+                <rect width="256" height="256" fill="#fff" />
+                <path
+                  fill="#000"
+                  d="M70 64 H98 A2 2 0 0 1 100 66 V191 A2 2 0 0 1 98 193 H70 A2 2 0 0 1 68 191 V66 A2 2 0 0 1 70 64 Z M101 64 H132 A33 33 0 0 1 165 97 V98 A33 33 0 0 1 132 131 H101 A33 33 0 0 1 68 98 V97 A33 33 0 0 1 101 64 Z M110 116 L183 192 L153 192 L94 144 Z"
+                />
+                <path
+                  fill="#fff"
+                  d="M108 91 H131 A8 8 0 0 1 139 99 V108 A8 8 0 0 1 131 116 H108 A8 8 0 0 1 100 108 V99 A8 8 0 0 1 108 91 Z"
+                />
+              </mask>
               <path
-                fill="#000"
-                d="M70 64 H98 A2 2 0 0 1 100 66 V191 A2 2 0 0 1 98 193 H70 A2 2 0 0 1 68 191 V66 A2 2 0 0 1 70 64 Z M101 64 H132 A33 33 0 0 1 165 97 V98 A33 33 0 0 1 132 131 H101 A33 33 0 0 1 68 98 V97 A33 33 0 0 1 101 64 Z M110 116 L183 192 L153 192 L94 144 Z"
+                fill="currentColor"
+                mask="url(#seal-cut)"
+                d="M80 40 H176 A40 40 0 0 1 216 80 V176 A40 40 0 0 1 176 216 H80 A40 40 0 0 1 40 176 V80 A40 40 0 0 1 80 40 Z"
               />
+            </svg>
+          </span>
+          <div>
+            <span class="rail-brand-title">长卷</span>
+            <span class="rail-brand-ver" id="version"></span>
+          </div>
+        </div>
+
+        <nav class="options-nav" id="optionsNav">
+          <a class="nav-item on" href="#sec-capture" data-section="sec-capture">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="3" width="16" height="18" rx="3" />
+              <path d="M8 8h8M8 12h8M8 16h5" />
+            </svg>
+            <span>长截图</span>
+          </a>
+          <a class="nav-item" href="#sec-record" data-section="sec-record">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="6" width="13" height="12" rx="3" />
+              <path d="M16 10.5l4-2.5v8l-4-2.5" />
+            </svg>
+            <span>录制</span>
+          </a>
+          <a class="nav-item" href="#sec-general" data-section="sec-general">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
               <path
-                fill="#fff"
-                d="M108 91 H131 A8 8 0 0 1 139 99 V108 A8 8 0 0 1 131 116 H108 A8 8 0 0 1 100 108 V99 A8 8 0 0 1 108 91 Z"
+                d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"
               />
-            </mask>
-            <path
-              fill="currentColor"
-              mask="url(#seal-cut)"
-              d="M80 40 H176 A40 40 0 0 1 216 80 V176 A40 40 0 0 1 176 216 H80 A40 40 0 0 1 40 176 V80 A40 40 0 0 1 80 40 Z"
-            />
+            </svg>
+            <span>通用</span>
+          </a>
+          <a class="nav-item" href="#sec-update" data-section="sec-update">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" />
+            </svg>
+            <span>更新</span>
+          </a>
+        </nav>
+
+        <div class="rail-foot">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="10" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
           </svg>
-        </span>
-        <div>
+          <span>全部在本地处理，不上传</span>
+        </div>
+      </aside>
+
+      <main class="options-main">
+        <header class="options-head">
           <h1>设置</h1>
-          <p class="hint">点选即生效，没有保存按钮。设置只存在这台机器上。</p>
-        </div>
-      </header>
+          <p>点选即生效，没有保存按钮。所有设置只存在这台机器上。</p>
+        </header>
 
-      <section class="opt-section">
-        <h2>长截图</h2>
-        <div class="opt-group">
-          <div class="opt-row">
-            <span class="label">采集速度<span class="sub" id="speedHint">每屏最多等 1.5 秒，重叠 80px</span></span>
-            <span class="speed-control">
-              <input type="range" id="captureSpeed" min="30" max="100" step="5" value="100" aria-label="采集速度" />
-              <span class="mono speed-value" id="speedValue">100%</span>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>
-            <span class="opt-choices" data-key="sticky">
-              <button type="button" data-value="hide">隐藏</button>
-              <button type="button" data-value="keep">保留</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">超高页<span class="sub">超过单张上限时</span></span>
-            <span class="opt-choices" data-key="overflow">
-              <button type="button" data-value="split">自动分段</button>
-              <button type="button" data-value="clip">截到上限</button>
-            </span>
-          </div>
-        </div>
-      </section>
+        <p class="warn" id="notice" hidden></p>
 
-      <section class="opt-section">
-        <h2>录制</h2>
-        <div class="opt-group">
-          <div class="opt-row">
-            <span class="label">默认来源<span class="sub">屏幕录制会弹出系统选择器</span></span>
-            <span class="opt-choices" data-key="recordSource">
-              <button type="button" data-value="tab">标签页</button>
-              <button type="button" data-value="screen">屏幕</button>
-              <button type="button" data-value="region">框选</button>
-            </span>
+        <section class="opt-section" id="sec-capture">
+          <h2>长截图</h2>
+          <div class="opt-group">
+            <div class="opt-row">
+              <span class="label">采集速度<span class="sub" id="speedHint">每屏最多等 1.5 秒，重叠 80px</span></span>
+              <span class="speed-control">
+                <span class="slider-wrap">
+                  <span class="slider-track"><span class="slider-fill" id="speedFill"></span></span>
+                  <input type="range" id="captureSpeed" min="30" max="100" step="5" value="100" aria-label="采集速度" />
+                  <span class="slider-ticks" aria-hidden="true">
+                    <span>30%</span>
+                    <span>60%</span>
+                    <span>100%</span>
+                  </span>
+                </span>
+                <span class="mono speed-value" id="speedValue">100%</span>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">吸顶栏<span class="sub">采集时临时隐藏，结束后还原</span></span>
+              <span class="opt-choices" data-key="sticky" role="radiogroup" aria-label="吸顶栏">
+                <button type="button" role="radio" data-value="hide" aria-checked="false">隐藏</button>
+                <button type="button" role="radio" data-value="keep" aria-checked="false">保留</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">超高页<span class="sub">超过单张上限时</span></span>
+              <span class="opt-choices" data-key="overflow" role="radiogroup" aria-label="超高页">
+                <button type="button" role="radio" data-value="split" aria-checked="false">自动分段</button>
+                <button type="button" role="radio" data-value="clip" aria-checked="false">截到上限</button>
+              </span>
+            </div>
           </div>
-          <div class="opt-row">
-            <span class="label">音频<span class="sub">屏幕源下「页面声音」= 系统 / 共享标签页音频</span></span>
-            <span class="opt-choices" data-key="audio">
-              <button type="button" data-value="off">关</button>
-              <button type="button" data-value="tab">页面声音</button>
-              <button type="button" data-value="mic">麦克风</button>
-              <button type="button" data-value="mix">混音</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">清晰度<span class="sub">只改码率：2 / 4 / 8 Mbps，分辨率由画面决定</span></span>
-            <span class="opt-choices" data-key="quality">
-              <button type="button" data-value="compact">省空间</button>
-              <button type="button" data-value="balanced">均衡</button>
-              <button type="button" data-value="sharp">清晰</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">帧率<span class="sub">标签页源跟随页面，屏幕源与框选按此值</span></span>
-            <span class="opt-choices" data-key="frameRate">
-              <button type="button" data-value="30">30fps</button>
-              <button type="button" data-value="60">60fps</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">开始倒计时<span class="sub">给手离开键盘留 3 秒</span></span>
-            <span class="opt-choices" data-key="countdownSec">
-              <button type="button" data-value="0">关</button>
-              <button type="button" data-value="3">3 秒</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">自动停止<span class="sub">长时间录制忘了停时自动收尾</span></span>
-            <span class="opt-choices" data-key="autoStopMin">
-              <button type="button" data-value="0">关</button>
-              <button type="button" data-value="5">5 分钟</button>
-              <button type="button" data-value="10">10 分钟</button>
-              <button type="button" data-value="30">30 分钟</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">点击高亮<span class="sub">录制时在点击处画一个涟漪</span></span>
-            <span class="opt-choices" data-key="showClicks">
-              <button type="button" data-value="true">开</button>
-              <button type="button" data-value="false">关</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label"
-              >视频格式<span class="sub" id="formatNote">WebM 兼容性最好；MP4 取决于浏览器支持</span></span
-            >
-            <span class="opt-choices" data-key="videoFormat">
-              <button type="button" data-value="webm">WebM</button>
-              <button type="button" data-value="mp4">MP4</button>
-            </span>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="opt-section">
-        <h2>通用</h2>
-        <div class="opt-group">
-          <div class="opt-row">
-            <span class="label">自动清理<span class="sub">结果只存本机，到期自动删</span></span>
-            <span class="opt-choices" data-key="retentionDays">
-              <button type="button" data-value="0">不清理</button>
-              <button type="button" data-value="7">7 天</button>
-              <button type="button" data-value="30">30 天</button>
-            </span>
-          </div>
-          <div class="opt-row">
-            <span class="label">快速模式<span class="sub">录制停止后直接下载，不打开结果页</span></span>
-            <span class="opt-choices" data-key="quickMode">
-              <button type="button" data-value="false">关</button>
-              <button type="button" data-value="true">开</button>
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section class="opt-section">
-        <h2>更新</h2>
-        <div class="opt-group">
-          <div class="opt-row">
-            <span class="label">当前版本<span class="sub" id="updateStatus">未检查</span></span>
-            <button class="btn" id="checkUpdate" type="button">立即检查</button>
-          </div>
-          <div class="opt-row" id="updateCommandRow" hidden>
-            <span class="label"
-              >下载命令<span class="sub">复制到 PowerShell 执行；版本没变就去 chrome://extensions 点刷新</span></span
-            >
-          </div>
-          <div class="opt-row" id="updateCommandBox" hidden>
-            <code class="command" id="updateCommand"></code>
-          </div>
-          <div class="opt-row" id="updateActions" hidden>
-            <span class="opt-actions">
-              <button class="btn" id="copyUpdate" type="button">复制下载命令</button>
-              <button class="btn" id="openGuide" type="button">打开下载页</button>
-              <button
-                class="btn solid"
-                id="openExtensions"
-                type="button"
-                title="在扩展管理页点「重新加载」即可载入新文件"
+        <section class="opt-section" id="sec-record">
+          <h2>录制</h2>
+          <div class="opt-group">
+            <div class="opt-row">
+              <span class="label">默认来源<span class="sub">屏幕录制会弹出系统选择器</span></span>
+              <span class="opt-choices" data-key="recordSource" role="radiogroup" aria-label="默认来源">
+                <button type="button" role="radio" data-value="tab" aria-checked="false">标签页</button>
+                <button type="button" role="radio" data-value="screen" aria-checked="false">屏幕</button>
+                <button type="button" role="radio" data-value="region" aria-checked="false">框选</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">音频<span class="sub">屏幕源下「页面声音」= 系统 / 共享标签页音频</span></span>
+              <span class="opt-choices" data-key="audio" role="radiogroup" aria-label="音频">
+                <button type="button" role="radio" data-value="off" aria-checked="false">关</button>
+                <button type="button" role="radio" data-value="tab" aria-checked="false">页面声音</button>
+                <button type="button" role="radio" data-value="mic" aria-checked="false">麦克风</button>
+                <button type="button" role="radio" data-value="mix" aria-checked="false">混音</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">清晰度<span class="sub">只改码率：2 / 4 / 8 Mbps，分辨率由画面决定</span></span>
+              <span class="opt-choices" data-key="quality" role="radiogroup" aria-label="清晰度">
+                <button type="button" role="radio" data-value="compact" aria-checked="false">省空间</button>
+                <button type="button" role="radio" data-value="balanced" aria-checked="false">均衡</button>
+                <button type="button" role="radio" data-value="sharp" aria-checked="false">清晰</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">帧率<span class="sub">标签页源跟随页面，屏幕源与框选按此值</span></span>
+              <span class="opt-choices" data-key="frameRate" role="radiogroup" aria-label="帧率">
+                <button type="button" role="radio" data-value="30" aria-checked="false">30fps</button>
+                <button type="button" role="radio" data-value="60" aria-checked="false">60fps</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">开始倒计时<span class="sub">给手离开键盘留 3 秒</span></span>
+              <span class="opt-choices" data-key="countdownSec" role="radiogroup" aria-label="开始倒计时">
+                <button type="button" role="radio" data-value="0" aria-checked="false">关</button>
+                <button type="button" role="radio" data-value="3" aria-checked="false">3 秒</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">自动停止<span class="sub">长时间录制忘了停时自动收尾</span></span>
+              <span class="opt-choices" data-key="autoStopMin" role="radiogroup" aria-label="自动停止">
+                <button type="button" role="radio" data-value="0" aria-checked="false">关</button>
+                <button type="button" role="radio" data-value="5" aria-checked="false">5 分钟</button>
+                <button type="button" role="radio" data-value="10" aria-checked="false">10 分钟</button>
+                <button type="button" role="radio" data-value="30" aria-checked="false">30 分钟</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">点击高亮<span class="sub">录制时在点击处画一个涟漪</span></span>
+              <label class="m3-switch">
+                <input type="checkbox" role="switch" data-switch="showClicks" aria-label="点击高亮" />
+                <span class="m3-switch-track"><span class="m3-switch-thumb"></span></span>
+              </label>
+            </div>
+            <div class="opt-row">
+              <span class="label"
+                >视频格式<span class="sub" id="formatNote">WebM 兼容性最好；MP4 取决于浏览器支持</span></span
               >
-                打开扩展管理页
-              </button>
-            </span>
+              <span class="opt-choices" data-key="videoFormat" role="radiogroup" aria-label="视频格式">
+                <button type="button" role="radio" data-value="webm" aria-checked="false">WebM</button>
+                <button type="button" role="radio" data-value="mp4" aria-checked="false">MP4</button>
+              </span>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <p class="warn" id="notice" hidden></p>
-      <footer class="foot"><span class="dot"></span>全部在本地处理，不上传</footer>
+        <section class="opt-section" id="sec-general">
+          <h2>通用</h2>
+          <div class="opt-group">
+            <div class="opt-row">
+              <span class="label">自动清理<span class="sub">结果只存本机，到期自动删</span></span>
+              <span class="opt-choices" data-key="retentionDays" role="radiogroup" aria-label="自动清理">
+                <button type="button" role="radio" data-value="0" aria-checked="false">不清理</button>
+                <button type="button" role="radio" data-value="7" aria-checked="false">7 天</button>
+                <button type="button" role="radio" data-value="30" aria-checked="false">30 天</button>
+              </span>
+            </div>
+            <div class="opt-row">
+              <span class="label">快速模式<span class="sub">录制停止后直接下载，不打开结果页</span></span>
+              <label class="m3-switch">
+                <input type="checkbox" role="switch" data-switch="quickMode" aria-label="快速模式" />
+                <span class="m3-switch-track"><span class="m3-switch-thumb"></span></span>
+              </label>
+            </div>
+            <div class="opt-row">
+              <span class="label">恢复默认设置<span class="sub">将以上全部选项重置为开箱默认值</span></span>
+              <button class="btn btn--sm" id="resetDefaults" type="button">恢复默认</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="opt-section" id="sec-update">
+          <h2>更新</h2>
+          <div class="opt-group">
+            <div class="opt-row">
+              <span class="label"
+                >当前版本 <span class="mono" id="currentVer"></span
+                ><span class="sub" id="updateStatus">未检查</span></span
+              >
+              <button class="btn btn--sm" id="checkUpdate" type="button">立即检查</button>
+            </div>
+            <div class="update-panel" id="updatePanel" hidden>
+              <p class="update-panel-hint" id="updateCommandHint">
+                复制到 PowerShell 执行；版本没变就去 chrome://extensions 点刷新
+              </p>
+              <code class="command" id="updateCommand"></code>
+              <div class="opt-actions">
+                <button class="btn btn--sm" id="copyUpdate" type="button">复制下载命令</button>
+                <button class="btn btn--sm" id="openGuide" type="button">打开下载页</button>
+                <button
+                  class="btn btn--sm solid"
+                  id="openExtensions"
+                  type="button"
+                  title="在扩展管理页点「重新加载」即可载入新文件"
+                >
+                  打开扩展管理页
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
+
+    <div class="snackbar snackbar--options" id="snackbar" role="status" aria-live="polite"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -1,33 +1,50 @@
 import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
 import type { StatusPayload } from "../../src/shared/messages";
-import type { ItemSummary } from "../../src/shared/types";
+import type { ItemSummary, Settings } from "../../src/shared/types";
+import { DEFAULT_SETTINGS } from "../../src/shared/types";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
+import { resolveAudioPlan } from "../../src/recorder/audio-plan";
 import { loadSettings } from "../../src/shared/settings";
 import { fillThumb, loadThumbUrls, releaseThumbUrls } from "../../src/ui/thumbs";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const TRASH_ICON =
-  '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
 
 let mode: "full" | "region" = "full";
+let settings: Settings = DEFAULT_SETTINGS;
 let status: StatusPayload | null = null;
 let timer: number | null = null;
+let discardArmed = false;
+let discardTimer: number | null = null;
+
+function describeRecord(): string {
+  const source = mode === "region" ? "region" : settings.recordSource;
+  const audioLabel = resolveAudioPlan(source, settings.audio).label;
+  if (mode === "region") return `拖选框后，只录框内 · ${audioLabel}`;
+  const sourceLabel =
+    settings.recordSource === "screen"
+      ? "整个屏幕"
+      : settings.recordSource === "region"
+        ? "框选区域"
+        : "本标签页";
+  return `${sourceLabel} · ${audioLabel}`;
+}
 
 function setScope(next: "full" | "region"): void {
   mode = next;
   for (const button of document.querySelectorAll<HTMLButtonElement>("#scope button")) {
     const on = button.dataset.mode === mode;
     button.classList.toggle("on", on);
-    button.setAttribute("aria-pressed", String(on));
+    button.setAttribute("aria-checked", String(on));
   }
-  $("scopeHint").hidden = mode === "full";
   $("captureTitle").textContent = mode === "full" ? "长截图" : "框选长截图";
-  $("captureDesc").textContent = mode === "full" ? "自动滚到底，拼成一张" : "从框顶滚到页面底部";
+  $("captureDesc").textContent =
+    mode === "full" ? "自动滚到底，拼成一张" : "拖选框后，从框顶滚到页面底部";
   $("recordTitle").textContent = mode === "full" ? "录制" : "框选录制";
-  $("recordDesc").textContent = mode === "full" ? "本标签页 · 含声音" : "只录框内这一块";
-  $("recentLabel").textContent = mode === "full" ? "最近 0" : "最近用的框 0";
+  $("recordDesc").textContent = describeRecord();
 }
 
 async function refreshRecent(): Promise<void> {
@@ -36,7 +53,7 @@ async function refreshRecent(): Promise<void> {
   const host = $("recent");
   host.replaceChildren();
   releaseThumbUrls();
-  $("recentLabel").textContent = `${mode === "full" ? "最近" : "最近用的框"} ${items.length}`;
+  $("recentLabel").textContent = items.length > 0 ? `最近 ${items.length}` : "最近";
   if (items.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -63,7 +80,7 @@ async function refreshRecent(): Promise<void> {
     meta.textContent =
       item.kind === "image"
         ? `${item.width}×${item.height}`
-        : `${formatDuration(item.durationMs ?? 0)}  ${formatBytes(item.size)}`;
+        : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`;
     open.append(thumb, name, meta);
     open.addEventListener("click", () => void send(MSG.UI_OPEN_RESULT, { id: item.id }));
 
@@ -72,15 +89,25 @@ async function refreshRecent(): Promise<void> {
     del.className = "row-del";
     del.innerHTML = TRASH_ICON;
     del.title = "删除";
+    del.setAttribute("aria-label", `删除 ${item.name}`);
     let armed = false;
+    let disarmTimer: number | null = null;
+    const disarm = () => {
+      armed = false;
+      if (disarmTimer !== null) window.clearTimeout(disarmTimer);
+      disarmTimer = null;
+      del.innerHTML = TRASH_ICON;
+      del.classList.remove("armed");
+    };
     del.addEventListener("click", () => {
       if (!armed) {
         armed = true;
         del.textContent = "确认";
         del.classList.add("armed");
+        disarmTimer = window.setTimeout(disarm, 3000);
         return;
       }
-      armed = false;
+      disarm();
       del.disabled = true;
       void send(MSG.UI_DELETE, { id: item.id }).then(() => void refreshRecent());
     });
@@ -90,18 +117,35 @@ async function refreshRecent(): Promise<void> {
   }
 }
 
+function resetDiscardConfirm(): void {
+  discardArmed = false;
+  if (discardTimer !== null) window.clearTimeout(discardTimer);
+  discardTimer = null;
+  const button = $("discardBtn");
+  button.textContent = "丢弃这段录制";
+  button.classList.remove("armed");
+}
+
 function renderStatus(next: StatusPayload): void {
   status = next;
   const recording = next.state === "recording" || next.state === "paused";
   $("idleView").hidden = recording;
   $("recordView").hidden = !recording;
-  if (!recording) return;
+  if (!recording) {
+    resetDiscardConfirm();
+    if (timer !== null) {
+      window.clearInterval(timer);
+      timer = null;
+    }
+    return;
+  }
 
   $("recordState").textContent = next.state === "paused" ? "已暂停" : "录制中";
   $("recDot").classList.toggle("paused", next.state === "paused");
   $("pauseBtn").textContent = next.state === "paused" ? "继续" : "暂停";
   $("recordNote").textContent =
     next.state === "paused" ? "暂停期间不写入文件" : "切到别的标签或最小化窗口都不会中断";
+  $("recordMeta").textContent = `${settings.frameRate}fps · ${settings.videoFormat.toUpperCase()}`;
 
   if (timer !== null) window.clearInterval(timer);
   const base = next.elapsedMs;
@@ -127,12 +171,10 @@ async function start(action: "capture" | "record"): Promise<void> {
     action === "capture"
       ? await send<{ mode: "full" | "region" }, { started: boolean; reason?: string }>(
           MSG.UI_CAPTURE,
-          {
-            mode,
-          },
+          { mode },
         )
       : await send<{ source: string }, { started: boolean; reason?: string }>(MSG.UI_RECORD, {
-          source: mode === "region" ? "region" : (await loadSettings()).recordSource,
+          source: mode === "region" ? "region" : settings.recordSource,
         });
   if (!reply?.started) {
     showNotice(reply?.reason ?? "没有开始，请再试一次");
@@ -142,8 +184,10 @@ async function start(action: "capture" | "record"): Promise<void> {
 }
 
 async function init(): Promise<void> {
-  $("version").textContent = chrome.runtime.getManifest().version;
+  $("version").textContent = `v${chrome.runtime.getManifest().version}`;
+  settings = await loadSettings().catch(() => DEFAULT_SETTINGS);
   setScope("full");
+
   for (const button of document.querySelectorAll<HTMLButtonElement>("#scope button")) {
     button.addEventListener("click", () =>
       setScope(button.dataset.mode === "region" ? "region" : "full"),
@@ -160,7 +204,18 @@ async function init(): Promise<void> {
     () => void send(status?.state === "paused" ? MSG.UI_RESUME : MSG.UI_PAUSE),
   );
   $("stopBtn").addEventListener("click", () => void send(MSG.UI_STOP));
-  $("discardBtn").addEventListener("click", () => void send(MSG.UI_DISCARD));
+  $("discardBtn").addEventListener("click", () => {
+    if (!discardArmed) {
+      discardArmed = true;
+      const button = $("discardBtn");
+      button.textContent = "确认丢弃？";
+      button.classList.add("armed");
+      discardTimer = window.setTimeout(resetDiscardConfirm, 3000);
+      return;
+    }
+    resetDiscardConfirm();
+    void send(MSG.UI_DISCARD);
+  });
 
   onMessages(["state:"], (msg) => {
     renderStatus(msg.payload as StatusPayload);

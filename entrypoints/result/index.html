@@ -10,20 +10,37 @@
     <div class="result" id="app">
       <header class="result-head">
         <button class="head-back" id="back" type="button" aria-label="返回全部结果" title="返回全部结果">
-          <svg viewBox="0 0 24 24"><path d="M19 12H6M11 6l-6 6 6 6" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H6M11 6l-6 6 6 6" /></svg>
         </button>
         <div class="head-titles">
-          <span class="name" id="name">长卷</span>
+          <button class="name-trigger" id="nameTrigger" type="button" data-editable="false" title="点击重命名">
+            <span class="name" id="name">长卷</span>
+            <svg class="edit-hint-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3" />
+            </svg>
+          </button>
           <span class="meta" id="meta"></span>
         </div>
         <span class="grow"></span>
+        <div class="head-actions" id="headActions"></div>
       </header>
-      <div class="viewer" id="viewer"></div>
-      <div class="annot-bar" id="annotBar" hidden></div>
+
       <div class="strip" id="strip"></div>
+      <div class="viewer" id="viewer"></div>
       <div class="toolbar" id="toolbar"></div>
-      <div class="result-note" id="note">全部在本地处理，不上传</div>
     </div>
+
+    <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
+
+    <dialog class="m3-dialog" id="confirmDialog" aria-labelledby="dialogTitle">
+      <h2 class="m3-dialog-title" id="dialogTitle">删除这条记录？</h2>
+      <p class="m3-dialog-body" id="dialogBody">删除后只从本机移除，无法撤销。</p>
+      <div class="m3-dialog-actions">
+        <button class="btn btn--sm" id="dialogCancel" type="button">取消</button>
+        <button class="btn btn--sm danger-solid" id="dialogConfirm" type="button">删除</button>
+      </div>
+    </dialog>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

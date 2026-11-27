@@ -48,6 +48,7 @@ export class AnnotationLayer {
 
     this.toolbarHandle = createAnnotationToolbar({
       className: "hs-annot-toolbar",
+      doneLabel: "完成",
       onTool: (tool) => this.setTool(tool),
       onColor: (color) => this.setColor(color),
       onUndo: () => this.undo(),

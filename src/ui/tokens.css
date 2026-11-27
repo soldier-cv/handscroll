@@ -1,103 +1,113 @@
-/* 长卷 · 设计 token（Material 3 色调角色）。界面色值唯一来源，改配色只改这里。
- * 视觉方向：克制的「仪器感」——中性面占绝大面积，靛蓝只给主行动，朱砂只给录制中。
- * 旧名（--tint / --paper-* / --label-* 等）保留为兼容别名，指向同一角色。 */
+/* 长卷 · Material Design 3 设计令牌（色值、字阶、形状、间距、动效唯一真源）
+ * 视觉方向：克制的 M3 仪器感 —— 中性面占绝大面积，深靛蓝仅作主强调，朱砂仅表「正在录」，
+ * 错误红仅用于真实错误与破坏性确认；统一 4dp 网格与整数 M3 Type Scale。 */
 :root {
   color-scheme: light;
 
-  /* ---- M3 primary：深靛蓝，唯一强调色。比默认蓝更沉，避免模板感 ---- */
+  /* ---- M3 Primary：深靛蓝，唯一强调色（主行动、焦点、选中态、链接） ---- */
   --primary: #3a54a6;
   --on-primary: #ffffff;
   --primary-container: #e9edfa;
   --on-primary-container: #1b2c63;
 
-  /* ---- M3 secondary：石板灰，承担中性次级（不再是薰衣草色） ---- */
-  --secondary: #5b6270;
+  /* ---- M3 Secondary：中性石板灰（次级容器与辅助图标，绝不用薰衣草色） ---- */
+  --secondary: #565d6d;
   --on-secondary: #ffffff;
   --secondary-container: #eceef3;
-  --on-secondary-container: #272b35;
+  --on-secondary-container: #242832;
 
-  /* ---- M3 tertiary：朱砂，只用于录制进行中 ---- */
+  /* ---- M3 Tertiary：朱砂，严格仅用于「正在录制」状态指示 ---- */
   --tertiary: #a93f44;
   --on-tertiary: #ffffff;
   --tertiary-container: #f8e6e7;
   --on-tertiary-container: #3f070b;
 
+  /* ---- M3 Error：仅用于真实错误提示与破坏性确认 ---- */
   --error: #b3261e;
   --on-error: #ffffff;
   --error-container: #fdeceb;
   --on-error-container: #410007;
 
-  /* ---- M3 表面：极轻冷灰分层，靠明度与 1px 描边建立层级，不靠阴影 ---- */
+  /* ---- M3 Surface 5 级明度分层（靠明度与 1px 描边建立层级，不靠大阴影） ---- */
   --surface: #fbfbfd;
-  --surface-dim: #dfe1e8;
+  --surface-dim: #dfe2ea;
   --surface-bright: #ffffff;
   --surface-container-lowest: #ffffff;
-  --surface-container-low: #f5f6f9;
-  --surface-container: #eef0f4;
-  --surface-container-high: #e8eaf0;
-  --surface-container-highest: #e1e4eb;
+  --surface-container-low: #f4f5f9;
+  --surface-container: #edeff5;
+  --surface-container-high: #e6e9f0;
+  --surface-container-highest: #dfe2eb;
 
-  --on-surface: #1c1e26;
-  --on-surface-variant: #565b68;
-  --outline: #858b99;
-  --outline-variant: #d9dce5;
-  --inverse-surface: #2a2d35;
-  --inverse-on-surface: #f5f6fa;
+  /* ---- On-Surface & Outline（所有正文与次级文字均满足 WCAG AA ≥ 4.5:1） ---- */
+  --on-surface: #1b1d24;
+  --on-surface-variant: #525766;
+  --on-surface-muted: #626778;
+  --outline: #7c8292;
+  --outline-variant: #d6dae4;
 
-  --success: #2f7d5e;
-  --warning: #93690b;
+  /* ---- Inverse / Dark Canvas（统一结果页画布、Snackbar 与深色悬浮条） ---- */
+  --inverse-surface: #22252e;
+  --inverse-surface-high: #2c303b;
+  --inverse-on-surface: #f4f5f9;
+  --inverse-primary: #b6c4f5;
   --canvas: #181b22;
   --on-canvas: #f4f5f9;
+  --scrim: rgb(16 18 24 / 44%);
 
-  /* ---- 微阴影：只浮起真正悬浮的东西（弹窗、下拉、选择片），不用于平铺面板 ---- */
-  --elev-1: 0 1px 2px rgb(24 27 34 / 6%), 0 2px 8px rgb(24 27 34 / 4%);
-  --elev-2: 0 2px 6px rgb(24 27 34 / 8%), 0 8px 24px rgb(24 27 34 / 6%);
+  /* ---- M3 State Layers（统一交互反馈叠加，替代零散换色） ---- */
+  --state-hover: color-mix(in srgb, var(--on-surface) 6%, transparent);
+  --state-pressed: color-mix(in srgb, var(--on-surface) 11%, transparent);
+  --state-primary-hover: color-mix(in srgb, var(--on-primary) 10%, var(--primary));
+  --state-primary-pressed: color-mix(in srgb, var(--on-primary) 16%, var(--primary));
+  --state-primary-tint-hover: color-mix(in srgb, var(--primary) 8%, transparent);
+  --state-primary-tint-pressed: color-mix(in srgb, var(--primary) 14%, transparent);
+  --state-error-tint-hover: color-mix(in srgb, var(--error) 8%, transparent);
+  --state-error-tint-pressed: color-mix(in srgb, var(--error) 14%, transparent);
 
-  /* ---- M3 形状：小半径、硬朗一点，去掉胶囊化的玩具感 ---- */
-  --sh-xs: 3px;
-  --sh-sm: 6px;
-  --sh-md: 9px;
-  --sh-lg: 12px;
-  --sh-xl: 16px;
-  --sh-full: 999px;
+  /* ---- M3 Elevation（仅用于真正悬浮的浮层、选择片与弹窗） ---- */
+  --elev-1: 0 1px 2px rgb(24 27 34 / 7%), 0 1px 3px rgb(24 27 34 / 5%);
+  --elev-2: 0 2px 6px rgb(24 27 34 / 9%), 0 6px 20px rgb(24 27 34 / 7%);
+  --elev-3: 0 6px 16px rgb(24 27 34 / 14%), 0 12px 32px rgb(24 27 34 / 10%);
 
-  --radius-sm: var(--sh-sm);
-  --radius: var(--sh-md);
-  --radius-lg: var(--sh-lg);
-  --radius-pill: var(--sh-full);
+  /* ---- M3 Shape Scale（严格 4dp 网格，保证同心圆角关系） ---- */
+  --sh-xs: 4px;
+  --sh-sm: 8px;
+  --sh-md: 12px;
+  --sh-lg: 16px;
+  --sh-full: 9999px;
 
-  /* ---- 字体：系统栈，中文优先；字重在 CSS 里按用途给，不靠放大字号撑气质 ---- */
+  /* ---- 4dp 间距阶梯 ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* ---- M3 Motion（Standard 缓动与克制时长） ---- */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(0, 0, 0, 1);
+  --dur-short: 120ms;
+  --dur-med: 180ms;
+  --dur-long: 240ms;
+
+  /* ---- M3 Type Scale（桌面紧凑版，全部整数 px + 4px 行高网格，避免 Windows 亚像素发虚） ---- */
   --font:
     -apple-system, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui,
     sans-serif;
   --mono: ui-monospace, "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
-  /* ---- 兼容别名：结果页 / 标注层 / 覆盖层仍用旧名，统一映射到 M3 角色 ---- */
-  --bg: var(--surface);
-  --surface-2: var(--surface-container-low);
-  --fill: var(--surface-container-high);
-  --fill-2: var(--surface-dim);
-  --separator: rgb(133 139 153 / 26%);
-  --separator-solid: var(--outline-variant);
-  --label: var(--on-surface);
-  --label-2: var(--on-surface-variant);
-  --label-3: #707583;
-  --tint: var(--primary);
-  --tint-hover: #304890;
-  --tint-press: #263a78;
-  --danger: var(--error);
-
-  --paper-0: var(--surface);
-  --paper-1: var(--surface-container-lowest);
-  --paper-2: var(--surface-container);
-  --line: var(--outline-variant);
-  --line-2: var(--surface-dim);
-  --ink: var(--on-surface);
-  --ink-2: var(--on-surface-variant);
-  --ink-3: #707583;
-  --ink-0: var(--canvas);
-  --on-ink: var(--on-canvas);
-  --seal: var(--tertiary);
+  --type-headline-sm: 600 20px/28px var(--font);
+  --type-title-md: 600 16px/24px var(--font);
+  --type-title-sm: 600 14px/20px var(--font);
+  --type-body-md: 400 13px/20px var(--font);
+  --type-label-lg: 500 13px/20px var(--font);
+  --type-body-sm: 400 12px/16px var(--font);
+  --type-label-md: 500 12px/16px var(--font);
+  --type-label-sm: 500 11px/16px var(--font);
+  --type-mono-md: 500 13px/20px var(--mono);
+  --type-mono-sm: 500 11px/16px var(--mono);
 }
 
 * {
@@ -113,19 +123,25 @@ body {
 body {
   background: var(--surface);
   color: var(--on-surface);
-  font: 400 13px/1.5 var(--font);
+  font: var(--type-body-md);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-button {
+button,
+input {
   font: inherit;
   color: inherit;
+}
+
+button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 button:focus-visible,
+input:focus-visible,
+a:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

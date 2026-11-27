@@ -1,6 +1,7 @@
 /**
  * 结果页长图标注：截图完成后在成图上画箭头 / 方框 / 文字，导出时合成进 PNG。
- * 与录制时的实时标注共用 src/shared/annotation.ts 的数据模型和渲染函数。
+ * 与录制时的实时标注共用 src/shared/annotation.ts 的数据模型和渲染函数；
+ * 工具条作为 M3 Contextual Toolbar 直接挂载在结果页底栏。
  */
 
 import {
@@ -24,7 +25,6 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 export class ResultAnnotator {
-  private bar: HTMLDivElement;
   private toolbar: ReturnType<typeof createAnnotationToolbar>;
   private images: HTMLImageElement[] = [];
   private canvases: HTMLCanvasElement[] = [];
@@ -39,22 +39,22 @@ export class ResultAnnotator {
   private textInput: HTMLInputElement | null = null;
   private version = 0;
 
-  constructor(
-    container: HTMLDivElement,
-    private onChange: () => void,
-  ) {
-    this.bar = container;
+  constructor(private onChange: () => void) {
     this.toolbar = createAnnotationToolbar({
       className: "annot-toolbar",
+      doneLabel: "完成标注",
       onTool: (tool) => this.setTool(tool),
       onColor: (color) => this.setColor(color),
       onUndo: () => this.undo(),
       onClear: () => this.clear(),
       onDone: () => this.deactivate(),
     });
-    this.bar.append(this.toolbar.element);
     this.toolbar.setTool(this.tool);
     this.toolbar.setColor(this.color);
+  }
+
+  getToolbarElement(): HTMLDivElement {
+    return this.toolbar.element;
   }
 
   setImages(images: HTMLImageElement[], scale: number): void {
@@ -81,7 +81,6 @@ export class ResultAnnotator {
   activate(): void {
     if (this.images.length === 0 || this.active) return;
     this.active = true;
-    this.bar.hidden = false;
     for (let index = 0; index < this.images.length; index += 1) {
       this.attachCanvas(index);
     }
@@ -95,7 +94,6 @@ export class ResultAnnotator {
     for (const canvas of this.canvases) canvas.remove();
     this.canvases = [];
     this.active = false;
-    this.bar.hidden = true;
     this.onChange();
   }
 

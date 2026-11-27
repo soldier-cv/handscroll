@@ -49,7 +49,7 @@ describe("标注几何", () => {
 });
 
 describe("drawAnnotations", () => {
-  const base = { color: "#007AFF", width: 4 };
+  const base = { color: "#3A54A6", width: 4 };
 
   it("画笔、方框、箭头、文字各自走对应的绘制路径", () => {
     const items: Annotation[] = [

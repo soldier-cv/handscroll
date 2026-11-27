@@ -11,8 +11,10 @@ import type { StoredItem, ItemSummary } from "../../src/shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const annotator = new ResultAnnotator($("annotBar") as HTMLDivElement, () => buildToolbar());
+const annotator = new ResultAnnotator(() => buildToolbar());
 let currentDpr = 1;
+let snackTimer: number | null = null;
+let dialogAction: (() => void) | null = null;
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 6;
@@ -20,36 +22,50 @@ const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
 const ICONS = {
-  minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
-  one: '<svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16"/></svg>',
-  annotate: '<svg viewBox="0 0 24 24"><path d="m4 20 4-1L19 8l-3-3L5 16zM14 6l3 3"/></svg>',
-  crop: '<svg viewBox="0 0 24 24"><path d="M6 3v15h15M3 6h15v15"/></svg>',
-  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
-  redo: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>',
-  rename: '<svg viewBox="0 0 24 24"><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>',
-  download: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  fit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  one: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg>',
+  annotate:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L19 8l-3-3L5 16zM14 6l3 3"/></svg>',
+  crop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15h15M3 6h15v15"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>',
+  download:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>',
   trash:
-    '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
-  exit: '<svg viewBox="0 0 24 24"><path d="M10 5H5v14h5M14 8l4 4-4 4m4-4H9"/></svg>',
-  check: '<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 7"/></svg>',
-  cancel: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  gif: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 10h4v4h-2.5a1.5 1.5 0 0 1 0-3"/></svg>',
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 7"/></svg>',
+  cancel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  gif: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 10h4v4h-2.5a1.5 1.5 0 0 1 0-3"/></svg>',
+  settings:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
 } as const;
 
 type IconName = keyof typeof ICONS;
 
-/** 安静的工具按钮：图标 + 文案，与唯一的实心主按钮拉开层级。 */
+/** 统一 32px 基线的底栏/顶栏按钮：Outlined、Tonal 或唯一实心主按钮。 */
 function toolButton(
   label: string,
   icon: IconName,
   onClick: () => void,
-  options: { solid?: boolean; on?: boolean; disabled?: boolean; title?: string } = {},
+  options: {
+    solid?: boolean;
+    outlined?: boolean;
+    danger?: boolean;
+    on?: boolean;
+    disabled?: boolean;
+    title?: string;
+  } = {},
 ): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
-  element.className = options.solid ? "btn solid" : "tool-btn";
+  if (options.solid) element.className = "btn btn--sm solid";
+  else if (options.danger) element.className = "btn btn--sm danger";
+  else if (options.outlined) element.className = "btn btn--sm";
+  else element.className = "tool-btn";
   if (options.on) element.classList.add("on");
   if (options.disabled) element.disabled = true;
   element.title = options.title ?? label;
@@ -80,22 +96,49 @@ function safeName(name: string): string {
 }
 
 function notice(message: string): void {
-  $("note").textContent = message;
+  const bar = $("snackbar");
+  bar.textContent = message;
+  bar.classList.add("show");
+  if (snackTimer !== null) window.clearTimeout(snackTimer);
+  snackTimer = window.setTimeout(() => bar.classList.remove("show"), 3000);
 }
 
-function setHeader(name: string, meta: string): void {
+function confirmDelete(itemName: string, onConfirm: () => void): void {
+  const dialog = $<HTMLDialogElement>("confirmDialog");
+  $("dialogTitle").textContent = "删除这条记录？";
+  $("dialogBody").textContent = `「${itemName}」将从本机永久移除，无法恢复。`;
+  dialogAction = onConfirm;
+  dialog.showModal();
+}
+
+function setHeader(name: string, meta: string, editable: boolean): void {
   $("name").textContent = name;
   $("meta").textContent = meta;
+  $("nameTrigger").dataset.editable = String(editable);
+  $("nameTrigger").title = editable ? "点击重命名" : "";
+}
+
+function formatDate(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (sameDay) return `今天 ${hh}:${mm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
 }
 
 async function beginRename(): Promise<void> {
   if (!currentItem) return;
-  const label = $("name");
-  const original = label.textContent || "";
+  const trigger = $("nameTrigger");
+  const original = $("name").textContent || "";
   const input = document.createElement("input");
   input.className = "name-input";
   input.value = original;
-  label.replaceWith(input);
+  trigger.replaceWith(input);
   input.focus();
   input.select();
   let settled = false;
@@ -103,10 +146,11 @@ async function beginRename(): Promise<void> {
     if (settled) return;
     settled = true;
     const value = input.value.trim();
-    input.replaceWith(label);
+    input.replaceWith(trigger);
     if (!save || !value || value === original) return;
     await renameItem(currentItem!.id, value);
-    setHeader(value, $("meta").textContent || "");
+    currentItem!.name = value;
+    setHeader(value, $("meta").textContent || "", true);
     notice("已重命名");
   };
   input.addEventListener("keydown", (event) => {
@@ -122,57 +166,231 @@ async function beginRename(): Promise<void> {
 }
 
 /* ------------------------------ 全部结果 ------------------------------ */
-async function renderList(): Promise<void> {
-  currentMode = "list";
-  const viewer = $("viewer");
-  viewer.className = "viewer list-mode";
-  viewer.replaceChildren();
-  $("strip").replaceChildren();
-  $("toolbar").replaceChildren();
-  setHeader("全部结果", "");
+let listFilter: "all" | "image" | "video" = "all";
+let listView: "grid" | "list" = "grid";
+let cachedItems: ItemSummary[] = [];
+let cachedThumbs: Record<string, string> = {};
 
-  releaseThumbUrls();
-  const items: ItemSummary[] = await listItems(50).catch(() => []);
-  const thumbUrls = await loadThumbUrls(items.map((item) => item.id)).catch(
-    (): Record<string, string> => ({}),
-  );
-  $("meta").textContent = `${items.length} 项 · 只存在这台机器上`;
+function makeArmedDeleteButton(item: ItemSummary, onDeleted: () => void): HTMLButtonElement {
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "row-del";
+  del.innerHTML = ICONS.trash;
+  del.title = "删除";
+  del.setAttribute("aria-label", `删除 ${item.name}`);
+  let armed = false;
+  let timer: number | null = null;
+  const disarm = () => {
+    armed = false;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+    del.innerHTML = ICONS.trash;
+    del.classList.remove("armed");
+  };
+  del.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (!armed) {
+      armed = true;
+      del.textContent = "确认";
+      del.classList.add("armed");
+      timer = window.setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    del.disabled = true;
+    void deleteItem(item.id).then(() => {
+      notice("已删除");
+      onDeleted();
+    });
+  });
+  return del;
+}
 
-  if (items.length === 0) {
+function paintGallery(): void {
+  const host = viewer();
+  host.replaceChildren();
+
+  const wrap = document.createElement("div");
+  wrap.className = "gallery-wrap";
+
+  const imageCount = cachedItems.filter((item) => item.kind === "image").length;
+  const videoCount = cachedItems.filter((item) => item.kind === "video").length;
+  const filtered =
+    listFilter === "all" ? cachedItems : cachedItems.filter((item) => item.kind === listFilter);
+
+  const bar = document.createElement("div");
+  bar.className = "gallery-bar";
+
+  const chips = document.createElement("div");
+  chips.className = "filter-chips";
+  chips.setAttribute("role", "tablist");
+  chips.setAttribute("aria-label", "按类型筛选");
+  const filterDefs: Array<{ id: "all" | "image" | "video"; label: string; count: number }> = [
+    { id: "all", label: "全部", count: cachedItems.length },
+    { id: "image", label: "长截图", count: imageCount },
+    { id: "video", label: "录制", count: videoCount },
+  ];
+  for (const def of filterDefs) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `chip${listFilter === def.id ? " on" : ""}`;
+    chip.setAttribute("role", "tab");
+    chip.setAttribute("aria-selected", String(listFilter === def.id));
+    chip.innerHTML = `<span>${def.label}</span><span class="chip-count">${def.count}</span>`;
+    chip.addEventListener("click", () => {
+      listFilter = def.id;
+      paintGallery();
+    });
+    chips.append(chip);
+  }
+
+  const toggle = document.createElement("div");
+  toggle.className = "view-toggle";
+  toggle.setAttribute("role", "radiogroup");
+  toggle.setAttribute("aria-label", "视图切换");
+  for (const mode of [
+    { id: "grid" as const, icon: "grid" as const, title: "网格视图" },
+    { id: "list" as const, icon: "list" as const, title: "列表视图" },
+  ]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.role = "radio";
+    btn.className = listView === mode.id ? "on" : "";
+    btn.setAttribute("aria-checked", String(listView === mode.id));
+    btn.title = mode.title;
+    btn.setAttribute("aria-label", mode.title);
+    btn.innerHTML = ICONS[mode.icon];
+    btn.addEventListener("click", () => {
+      listView = mode.id;
+      paintGallery();
+    });
+    toggle.append(btn);
+  }
+
+  bar.append(chips, toggle);
+  wrap.append(bar);
+
+  if (filtered.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "hint";
-    empty.textContent = "还没有记录。截一张或录一段，结果只存在本机。";
-    viewer.append(empty);
+    empty.className = "gallery-empty";
+    empty.textContent =
+      cachedItems.length === 0
+        ? "还没有记录。点浏览器工具栏里的长卷图标，截一张或录一段吧。"
+        : "这个分类下还没有记录。";
+    wrap.append(empty);
+    host.append(wrap);
     return;
   }
-  const card = document.createElement("div");
-  card.className = "listcard";
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "list-row";
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = "row-open";
-    const thumb = document.createElement("span");
-    thumb.className = "thumb";
-    fillThumb(thumb, thumbUrls[item.id], item.kind === "image" ? "image" : "video");
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = item.name;
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    meta.textContent =
-      item.kind === "image"
-        ? `${item.width}×${item.height}`
-        : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`;
-    open.append(thumb, name, meta);
-    open.addEventListener("click", () => {
-      window.location.href = `result.html?id=${encodeURIComponent(item.id)}`;
-    });
-    row.append(open);
-    card.append(row);
+
+  const reload = () => void renderList();
+
+  if (listView === "grid") {
+    const grid = document.createElement("div");
+    grid.className = "gallery-grid";
+    for (const item of filtered) {
+      const card = document.createElement("article");
+      card.className = "item-card";
+
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "item-card-open";
+      const preview = document.createElement("div");
+      preview.className = "item-card-preview thumb";
+      fillThumb(preview, cachedThumbs[item.id], item.kind);
+      const badge = document.createElement("span");
+      badge.className = "item-card-badge";
+      badge.textContent =
+        item.kind === "image"
+          ? `${item.width}×${item.height}`
+          : formatDuration(item.durationMs ?? 0);
+      preview.append(badge);
+      open.append(preview);
+      open.addEventListener("click", () => {
+        window.location.href = `result.html?id=${encodeURIComponent(item.id)}`;
+      });
+
+      const foot = document.createElement("div");
+      foot.className = "item-card-foot";
+      const info = document.createElement("div");
+      info.className = "item-card-info";
+      const title = document.createElement("span");
+      title.className = "item-card-name";
+      title.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "item-card-meta";
+      meta.textContent =
+        item.kind === "image"
+          ? `长截图 · ${formatDate(item.createdAt)}`
+          : `录制 · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}`;
+      info.append(title, meta);
+      foot.append(info, makeArmedDeleteButton(item, reload));
+
+      card.append(open, foot);
+      grid.append(card);
+    }
+    wrap.append(grid);
+  } else {
+    const card = document.createElement("div");
+    card.className = "listcard";
+    for (const item of filtered) {
+      const row = document.createElement("div");
+      row.className = "list-row";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "row-open";
+      const thumb = document.createElement("span");
+      thumb.className = "thumb";
+      fillThumb(thumb, cachedThumbs[item.id], item.kind);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent =
+        item.kind === "image"
+          ? `${item.width}×${item.height} · ${formatDate(item.createdAt)}`
+          : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}`;
+      open.append(thumb, name, meta);
+      open.addEventListener("click", () => {
+        window.location.href = `result.html?id=${encodeURIComponent(item.id)}`;
+      });
+      row.append(open, makeArmedDeleteButton(item, reload));
+      card.append(row);
+    }
+    wrap.append(card);
   }
-  viewer.append(card);
+
+  host.append(wrap);
+}
+
+async function renderList(): Promise<void> {
+  currentMode = "list";
+  currentItem = null;
+  $("back").hidden = true;
+  setHeader("全部结果", "", false);
+  const host = viewer();
+  host.className = "viewer list-mode";
+  $("strip").replaceChildren();
+  $("toolbar").replaceChildren();
+
+  const headActions = $("headActions");
+  headActions.replaceChildren();
+  const optBtn = document.createElement("button");
+  optBtn.type = "button";
+  optBtn.className = "icon-btn";
+  optBtn.title = "设置";
+  optBtn.setAttribute("aria-label", "设置");
+  optBtn.innerHTML = ICONS.settings;
+  optBtn.addEventListener("click", () => void send(MSG.UI_OPEN_OPTIONS));
+  headActions.append(optBtn);
+
+  releaseThumbUrls();
+  cachedItems = await listItems(50).catch(() => []);
+  cachedThumbs = await loadThumbUrls(cachedItems.map((item) => item.id)).catch(
+    (): Record<string, string> => ({}),
+  );
+  setHeader("全部结果", `${cachedItems.length} 项 · 仅存在本机`, false);
+  paintGallery();
 }
 
 /* ------------------------------ 长图查看器 ------------------------------ */
@@ -205,7 +423,10 @@ function fitScale(): number {
 function updateZoomLabel(): void {
   const label = document.getElementById("zoomLabel");
   if (label) label.textContent = `${Math.round(scale * 100)}%`;
-  viewer().classList.toggle("pannable", scale > fitScale() + 0.001);
+  viewer().classList.toggle(
+    "pannable",
+    !annotator.isActive() && !cropMode && scale > fitScale() + 0.001,
+  );
 }
 
 function applyScale(): void {
@@ -225,6 +446,31 @@ function setScale(next: number): void {
 function fit(): void {
   scale = fitScale();
   applyScale();
+}
+
+function buildDetailHeadActions(item: StoredItem): void {
+  $("back").hidden = false;
+  const headActions = $("headActions");
+  headActions.replaceChildren();
+  headActions.append(
+    item.kind === "image"
+      ? toolButton(
+          "重截",
+          "redo",
+          () => void send(MSG.UI_CAPTURE, { mode: item.region ? "region" : "full" }),
+        )
+      : toolButton(
+          "重录",
+          "redo",
+          () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" }),
+        ),
+    toolButton(
+      "删除",
+      "trash",
+      () => confirmDelete($("name").textContent || item.name, () => void remove(item.id)),
+      { danger: true },
+    ),
+  );
 }
 
 async function buildStage(): Promise<void> {
@@ -280,7 +526,7 @@ function paintCrop(
 function beginAnnotation(): void {
   if (cropMode) endCrop();
   annotator.activate();
-  notice("在长图上画箭头、方框或文字，导出时会一起合成进图片");
+  notice("已进入标注模式，按 1–5 切工具，Esc 完成");
 }
 
 async function copyComposed(): Promise<void> {
@@ -301,7 +547,7 @@ function beginCrop(): void {
     notice("这张图已有标注，请先下载或清除标注再裁剪");
     return;
   }
-  if (output.length > 1) notice("超高页分段时只裁剪当前第一段，裁剪后可再单独保存");
+  if (output.length > 1) notice("超高页分段时只裁剪当前第一段");
   cropMode = true;
   const first = images[0]!;
   const layer = document.createElement("div");
@@ -347,22 +593,28 @@ function beginCrop(): void {
   const onUp = () => {
     start = null;
   };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      endCrop();
+    }
+  };
   layer.addEventListener("pointerdown", onDown);
   layer.addEventListener("pointermove", onMove);
   layer.addEventListener("pointerup", onUp);
   window.addEventListener("pointerup", onUp);
+  window.addEventListener("keydown", onKey, true);
 
   cropCleanup = () => {
     layer.removeEventListener("pointerdown", onDown);
     layer.removeEventListener("pointermove", onMove);
     layer.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("keydown", onKey, true);
     layer.remove();
     rect = null;
   };
-  // 记住当前选区，供「应用裁剪」读取
   cropRectReader = () => rect;
-  notice("在长图上拖一个框，再点「应用裁剪」");
   buildToolbar();
 }
 
@@ -405,7 +657,7 @@ async function applyCrop(): Promise<void> {
   cropCleanup?.();
   cropCleanup = null;
   await buildStage();
-  notice(`已裁剪为 ${canvas.width} × ${canvas.height}。下载和复制都会用裁剪后的图。`);
+  notice(`已裁剪为 ${canvas.width} × ${canvas.height}`);
 }
 
 async function copyToClipboard(blob: Blob): Promise<void> {
@@ -421,6 +673,30 @@ function buildToolbar(): void {
   const toolbar = $("toolbar");
   toolbar.replaceChildren();
 
+  // M3 Contextual Toolbar：进入标注或裁剪态时底栏切换为专注工具条，杜绝双层堆叠与重复退出键
+  if (annotator.isActive()) {
+    toolbar.append(annotator.getToolbarElement());
+    updateZoomLabel();
+    return;
+  }
+
+  if (cropMode) {
+    const hint = document.createElement("span");
+    hint.className = "toolbar-hint";
+    hint.textContent = "在长图上拖动框选裁剪区域，按 Esc 取消";
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
+    const actions = document.createElement("div");
+    actions.className = "result-actions";
+    actions.append(
+      toolButton("取消", "cancel", endCrop, { outlined: true }),
+      toolButton("应用裁剪", "check", () => void applyCrop(), { solid: true }),
+    );
+    toolbar.append(hint, spacer, actions);
+    updateZoomLabel();
+    return;
+  }
+
   const zoom = document.createElement("div");
   zoom.className = "zoom-group";
   zoom.append(
@@ -435,60 +711,34 @@ function buildToolbar(): void {
     iconButton("plus", "放大", () => setScale(scale * 1.25)),
     separator(),
     iconButton("fit", "适应窗口宽度", () => setScale(fitScale())),
-    iconButton("one", "原始像素", () => setScale(1)),
+    iconButton("one", "原始像素（100%）", () => setScale(1)),
   );
-  toolbar.append(zoom, separator());
 
   const spacer = document.createElement("span");
   spacer.className = "spacer";
-  toolbar.append(spacer);
 
   const actions = document.createElement("div");
   actions.className = "result-actions";
-  const busy = annotator.isActive() || cropMode;
-
-  if (annotator.isActive()) {
-    actions.append(toolButton("退出标注", "exit", () => annotator.deactivate(), { solid: true }));
-  } else {
-    actions.append(toolButton("标注", "annotate", beginAnnotation));
-  }
-  if (cropMode) {
-    actions.append(
-      toolButton("应用裁剪", "check", () => void applyCrop(), { solid: true }),
-      toolButton("取消裁剪", "cancel", endCrop),
-    );
-  } else {
-    actions.append(toolButton("裁剪", "crop", beginCrop));
-  }
-  actions.append(toolButton("复制", "copy", () => void copyComposed()));
   actions.append(
-    toolButton(
-      "重截",
-      "redo",
-      () => void send(MSG.UI_CAPTURE, { mode: currentItem?.region ? "region" : "full" }),
-    ),
+    toolButton("标注", "annotate", beginAnnotation),
+    toolButton("裁剪", "crop", beginCrop),
+    separator(),
+    toolButton("复制", "copy", () => void copyComposed(), { outlined: true }),
+    toolButton("下载 PNG", "download", () => void download(), { solid: true }),
   );
-  actions.append(toolButton("重命名", "rename", () => void beginRename()));
-  // 一屏只留一个实心主按钮：标注 / 裁剪态突出退出，否则突出「下载」
-  actions.append(toolButton("下载", "download", () => void download(), { solid: !busy }));
-  actions.append(
-    toolButton("删除", "trash", () => {
-      if (currentItem) void remove(currentItem.id);
-    }),
-  );
-  toolbar.append(actions);
+  toolbar.append(zoom, spacer, actions);
   updateZoomLabel();
 }
 
 function buildStrip(item: StoredItem): void {
   const host = $("strip");
   host.replaceChildren();
-  if (item.kind !== "image" || !item.frames) return;
+  if (item.kind !== "image" || !item.frames || item.frames.length <= 1) return;
   const gaps = new Set((item.gaps ?? []).map((gap) => gap.afterFrame));
   for (let i = 0; i < item.frames.length; i += 1) {
     const cell = document.createElement("span");
     if (gaps.has(i)) cell.classList.add("gap");
-    cell.title = `第 ${i + 1} 屏`;
+    cell.title = gaps.has(i) ? `第 ${i + 1} 屏（有拼接缺口）` : `第 ${i + 1} 屏`;
     host.append(cell);
   }
 }
@@ -497,7 +747,9 @@ async function renderImage(item: StoredItem): Promise<void> {
   const settings = await loadSettings();
   const { overlapPx } = captureConfig(settings);
   currentDpr = item.frames?.[0]?.dpr || 1;
-  setHeader(item.name, `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`);
+  currentItem = item;
+  setHeader(item.name, `${item.width} × ${item.height} · ${item.frames?.length ?? 0} 屏`, true);
+  buildDetailHeadActions(item);
   buildStrip(item);
 
   const rendered = await renderLongImage({
@@ -511,15 +763,12 @@ async function renderImage(item: StoredItem): Promise<void> {
     notice("这些帧没能拼成图，请重截一次");
     return;
   }
-  currentItem = item;
   output = rendered.blobs;
   await buildStage();
 
-  notice(
-    rendered.segmentCount > 1
-      ? `这张图超过单张上限，自动分成 ${rendered.segmentCount} 段，可分别下载；预览支持缩放与拖拽`
-      : "可缩放、可拖拽、可裁剪。全部在本地处理，不上传",
-  );
+  if (rendered.segmentCount > 1) {
+    notice(`超过单张上限，已自动分成 ${rendered.segmentCount} 段`);
+  }
 }
 
 async function download(): Promise<void> {
@@ -547,11 +796,11 @@ async function remove(id: string): Promise<void> {
 async function exportGif(item: StoredItem, control: HTMLButtonElement): Promise<void> {
   if (!canExportGif(item.durationMs ?? 0)) return;
   control.disabled = true;
-  notice("正在生成 GIF，只取前 30 秒…");
+  notice("正在生成 GIF（最长取前 30 秒）…");
   try {
     const blob = await encodeGif(item.blobs[0]!);
     downloadBlob(blob, `${safeName($("name").textContent || item.name)}.gif`);
-    notice("GIF 已下载（10fps，最长 30 秒）");
+    notice("GIF 已下载到本地");
   } catch (error) {
     notice(`GIF 生成失败：${String(error)}`);
   } finally {
@@ -561,8 +810,16 @@ async function exportGif(item: StoredItem, control: HTMLButtonElement): Promise<
 
 function renderVideo(item: StoredItem): void {
   currentMode = "video";
-  setHeader(item.name, `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)}`);
+  currentItem = item;
+  const extension = item.mime.includes("mp4") ? "mp4" : "webm";
+  setHeader(
+    item.name,
+    `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)} · ${extension.toUpperCase()}`,
+    true,
+  );
+  buildDetailHeadActions(item);
   $("strip").replaceChildren();
+
   const host = viewer();
   host.className = "viewer";
   host.replaceChildren();
@@ -573,25 +830,25 @@ function renderVideo(item: StoredItem): void {
 
   const toolbar = $("toolbar");
   toolbar.replaceChildren();
+  const hint = document.createElement("span");
+  hint.className = "toolbar-hint";
+  hint.textContent = `${item.width} × ${item.height} · 仅存在本机，到期自动清理`;
   const spacer = document.createElement("span");
   spacer.className = "spacer";
   const actions = document.createElement("div");
   actions.className = "result-actions";
-  const extension = item.mime.includes("mp4") ? "mp4" : "webm";
-  actions.append(
-    toolButton("重录", "redo", () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" })),
-    toolButton("重命名", "rename", () => void beginRename()),
-    toolButton("删除", "trash", () => void remove(item.id)),
-  );
-  const gifButton = toolButton("导出 GIF", "gif", () => void exportGif(item, gifButton));
+
+  const gifButton = toolButton("导出 GIF", "gif", () => void exportGif(item, gifButton), {
+    outlined: true,
+  });
   if (!canExportGif(item.durationMs ?? 0)) {
     gifButton.disabled = true;
     gifButton.title = "GIF 仅支持 30 秒以内的片段";
   }
-  actions.append(gifButton);
   actions.append(
+    gifButton,
     toolButton(
-      "下载",
+      `下载 ${extension.toUpperCase()}`,
       "download",
       () => {
         downloadBlob(
@@ -603,8 +860,7 @@ function renderVideo(item: StoredItem): void {
       { solid: true },
     ),
   );
-  toolbar.append(spacer, actions);
-  notice(`${item.width} × ${item.height} · ${extension.toUpperCase()} · 保存在本地，到期自动清理`);
+  toolbar.append(hint, spacer, actions);
 }
 
 /* ------------------------------ 交互：缩放 / 平移 ------------------------------ */
@@ -634,7 +890,7 @@ function bindViewerInteractions(): void {
   let panning = false;
   let start = { x: 0, y: 0, left: 0, top: 0 };
   host.addEventListener("pointerdown", (event) => {
-    if (currentMode !== "image" || cropMode || event.button !== 0) return;
+    if (currentMode !== "image" || cropMode || annotator.isActive() || event.button !== 0) return;
     if (scale <= fitScale() + 0.001) return;
     panning = true;
     host.classList.add("panning");
@@ -674,6 +930,22 @@ async function init(): Promise<void> {
   $("back").addEventListener("click", () => {
     window.location.href = "result.html?list=1";
   });
+  $("nameTrigger").addEventListener("click", () => {
+    if ($("nameTrigger").dataset.editable === "true") void beginRename();
+  });
+
+  const dialog = $<HTMLDialogElement>("confirmDialog");
+  $("dialogCancel").addEventListener("click", () => {
+    dialogAction = null;
+    dialog.close();
+  });
+  $("dialogConfirm").addEventListener("click", () => {
+    const fn = dialogAction;
+    dialogAction = null;
+    dialog.close();
+    fn?.();
+  });
+
   const params = new URLSearchParams(window.location.search);
   if (params.has("list")) {
     await renderList();
@@ -681,15 +953,15 @@ async function init(): Promise<void> {
   }
   const id = params.get("id");
   if (!id) {
-    setHeader("没有指定结果", "");
+    setHeader("没有指定结果", "", false);
     $("viewer").replaceChildren();
     return;
   }
   const item = await getItem(id);
   if (!item) {
-    setHeader("结果已经不在了", "");
+    setHeader("结果已经不在了", "", false);
     $("viewer").replaceChildren();
-    notice("可能被自动清理删除了。回弹窗重新截一张就好。");
+    notice("可能已被自动清理或删除，回到弹窗重新截一张即可");
     return;
   }
   if (item.kind === "image") await renderImage(item);

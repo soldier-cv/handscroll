@@ -13,6 +13,17 @@ export interface OverlayHandlers {
 
 type ActiveLayer = "layer" | "capture" | "hud" | "none";
 
+const HUD_ICONS = {
+  grip: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="4" r="1.1"/><circle cx="10.5" cy="4" r="1.1"/><circle cx="5.5" cy="8" r="1.1"/><circle cx="10.5" cy="8" r="1.1"/><circle cx="5.5" cy="12" r="1.1"/><circle cx="10.5" cy="12" r="1.1"/></svg>',
+  annotate:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L19 8l-3-3L5 16zM14 6l3 3"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6 10 6-10 6Z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fill-sq" x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  trash:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+} as const;
+
 /** 页内覆盖层。Shadow DOM 隔离，常驻复用（不销毁），结束时只隐藏。 */
 export class Overlay {
   private host: HTMLDivElement | null = null;
@@ -21,6 +32,8 @@ export class Overlay {
   private hiddenForCapture = false;
   private active: ActiveLayer = "none";
   private annotate: AnnotationLayer | null = null;
+  private discardArmed = false;
+  private discardTimer: number | null = null;
 
   mount(handlers: OverlayHandlers): void {
     if (this.host) return;
@@ -32,7 +45,7 @@ export class Overlay {
       <div class="hs-layer hs-hidden" data-part="layer">
         <div class="hs-dim"></div>
         <div class="hs-rect" data-part="rect"><span class="hs-size" data-part="size"></span></div>
-        <div class="hs-tip">拖动框选要截 / 录的区域，<b>Esc</b> 取消</div>
+        <div class="hs-tip">拖动框选要截 / 录的区域，按 <b>Esc</b> 取消</div>
       </div>
       <div class="hs-capture hs-hidden" data-part="capture">
         <div class="hs-scan"></div>
@@ -45,37 +58,45 @@ export class Overlay {
         </div>
       </div>
       <div class="hs-hud-wrap hs-hidden" data-part="hud">
-        <div class="hs-hud">
+        <div class="hs-hud" data-part="hudBar">
+          <span class="hs-hud-drag" data-part="hudDrag" title="拖动调整位置">${HUD_ICONS.grip}</span>
           <span class="hs-dot" data-part="hudDot"></span>
           <span class="hs-time" data-part="hudTime">00:00</span>
           <span class="hs-meta" data-part="hudMeta"></span>
-          <button class="hs-btn" data-act="annotate">标注</button>
-          <button class="hs-btn" data-act="pause">暂停</button>
-          <button class="hs-btn" data-act="stop">停止</button>
-          <button class="hs-btn danger" data-act="discard">丢弃</button>
+          <span class="hs-hud-sep"></span>
+          <button class="hs-btn" data-part="hudAnnotate" data-act="annotate">${HUD_ICONS.annotate}<span>标注</span></button>
+          <button class="hs-btn" data-part="hudPause" data-act="pause">${HUD_ICONS.pause}<span>暂停</span></button>
+          <button class="hs-btn stop" data-act="stop">${HUD_ICONS.stop}<span>停止</span></button>
+          <span class="hs-hud-sep"></span>
+          <button class="hs-btn danger" data-part="hudDiscard" data-act="discard" title="丢弃录制">${HUD_ICONS.trash}<span>丢弃</span></button>
         </div>
       </div>`;
     this.host = host;
     this.root = root;
     (document.documentElement ?? document.body).append(host);
 
+    this.bindHudDrag();
+
     this.annotate = new AnnotationLayer(root, (on) => {
-      const button = root.querySelector<HTMLButtonElement>('[data-act="annotate"]');
-      if (!button) return;
-      button.textContent = on ? "退出标注" : "标注";
+      const button = this.part<HTMLButtonElement>("hudAnnotate");
+      button.innerHTML = `${HUD_ICONS.annotate}<span>${on ? "退出标注" : "标注"}</span>`;
       button.classList.toggle("solid", on);
     });
 
     root.addEventListener("click", (event) => {
-      const action = (event.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-act]");
+      const action = target?.dataset.act;
       if (!action || !this.handlers) return;
       event.stopPropagation();
       switch (action) {
         case "cancel":
-        case "discard":
           this.handlers.onCancel();
           break;
+        case "discard":
+          this.handleDiscardClick();
+          break;
         case "stop":
+          this.disarmDiscard();
           this.handlers.onStop();
           break;
         case "pause":
@@ -102,6 +123,73 @@ export class Overlay {
     );
   }
 
+  private bindHudDrag(): void {
+    const bar = this.part("hudBar");
+    const grip = this.part("hudDrag");
+    let dragging = false;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const rect = bar.getBoundingClientRect();
+      bar.classList.add("hs-dragged");
+      bar.style.left = `${rect.left}px`;
+      bar.style.top = `${rect.top}px`;
+      offsetX = event.clientX - rect.left;
+      offsetY = event.clientY - rect.top;
+      dragging = true;
+      grip.setPointerCapture(event.pointerId);
+    });
+
+    grip.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const rect = bar.getBoundingClientRect();
+      const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+      const x = Math.max(8, Math.min(maxX, event.clientX - offsetX));
+      const y = Math.max(8, Math.min(maxY, event.clientY - offsetY));
+      bar.style.left = `${Math.round(x)}px`;
+      bar.style.top = `${Math.round(y)}px`;
+    });
+
+    const endDrag = (event: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        grip.releasePointerCapture(event.pointerId);
+      } catch {
+        // 指针可能已经释放
+      }
+    };
+    grip.addEventListener("pointerup", endDrag);
+    grip.addEventListener("pointercancel", endDrag);
+  }
+
+  private disarmDiscard(): void {
+    this.discardArmed = false;
+    if (this.discardTimer !== null) window.clearTimeout(this.discardTimer);
+    this.discardTimer = null;
+    if (!this.root) return;
+    const button = this.part<HTMLButtonElement>("hudDiscard");
+    button.innerHTML = `${HUD_ICONS.trash}<span>丢弃</span>`;
+    button.classList.remove("armed");
+  }
+
+  private handleDiscardClick(): void {
+    if (!this.discardArmed) {
+      this.discardArmed = true;
+      const button = this.part<HTMLButtonElement>("hudDiscard");
+      button.textContent = "确认丢弃";
+      button.classList.add("armed");
+      this.discardTimer = window.setTimeout(() => this.disarmDiscard(), 3000);
+      return;
+    }
+    this.disarmDiscard();
+    this.handlers?.onDiscard();
+  }
+
   private part<T extends HTMLElement = HTMLElement>(name: string): T {
     return this.root!.querySelector<T>(`[data-part="${name}"]`)!;
   }
@@ -111,6 +199,7 @@ export class Overlay {
     for (const name of ["layer", "capture", "hud"] as const) {
       this.part(name).classList.toggle("hs-hidden", name !== which);
     }
+    if (which !== "hud") this.disarmDiscard();
   }
 
   hideAll(): void {
@@ -161,6 +250,7 @@ export class Overlay {
         layer.removeEventListener("contextmenu", onContext);
         layer.classList.remove("hs-selecting");
         box.classList.remove("on");
+        label.classList.remove("hs-size-inside");
         this.hideAll();
       };
       const finish = (value: Rect | null) => {
@@ -178,6 +268,7 @@ export class Overlay {
         box.style.top = `${start.y}px`;
         box.style.width = "0px";
         box.style.height = "0px";
+        label.classList.toggle("hs-size-inside", start.y < 36);
         label.textContent = `0 × 0 · DPR${window.devicePixelRatio || 1}`;
       };
       const onMove = (event: PointerEvent) => {
@@ -195,6 +286,7 @@ export class Overlay {
         box.style.top = `${current.y}px`;
         box.style.width = `${current.width}px`;
         box.style.height = `${current.height}px`;
+        label.classList.toggle("hs-size-inside", current.y < 36);
         label.textContent = `${current.width} × ${current.height} · DPR${window.devicePixelRatio || 1}`;
       };
       const onUp = () => {
@@ -245,9 +337,14 @@ export class Overlay {
     time.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     this.part("hudMeta").textContent =
       payload.note ?? (payload.kind === "record" ? "标签页 · 30fps" : "采集中");
-    const pause = this.root!.querySelector<HTMLButtonElement>('[data-act="pause"]')!;
-    pause.textContent = payload.state === "paused" ? "继续" : "暂停";
-    pause.dataset.act = payload.state === "paused" ? "resume" : "pause";
+
+    // 使用稳定的 data-part 定位，避免暂停后 data-act 变为 resume 导致查询为空
+    const pause = this.part<HTMLButtonElement>("hudPause");
+    const paused = payload.state === "paused";
+    pause.innerHTML = paused
+      ? `${HUD_ICONS.play}<span>继续</span>`
+      : `${HUD_ICONS.pause}<span>暂停</span>`;
+    pause.dataset.act = paused ? "resume" : "pause";
   }
 
   toggleAnnotation(): void {
@@ -271,6 +368,7 @@ export class Overlay {
   }
 
   destroy(): void {
+    this.disarmDiscard();
     this.host?.remove();
     this.host = null;
     this.root = null;

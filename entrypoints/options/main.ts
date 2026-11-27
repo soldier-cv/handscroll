@@ -1,11 +1,28 @@
 import "../../src/ui/app.css";
 import { MSG, onMessages, send } from "../../src/shared/messages";
 import { captureConfig, loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
-import type { Settings } from "../../src/shared/types";
+import {
+  CAPTURE_SPEED_MAX,
+  CAPTURE_SPEED_MIN,
+  DEFAULT_SETTINGS,
+  type Settings,
+} from "../../src/shared/types";
 import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS, detectBrowser } from "../../src/shared/update";
 import type { UpdateSource, UpdateStatus } from "../../src/shared/update";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+let snackTimer: number | null = null;
+let resetArmed = false;
+let resetTimer: number | null = null;
+
+function toast(message: string): void {
+  const bar = $("snackbar");
+  bar.textContent = message;
+  bar.classList.add("show");
+  if (snackTimer !== null) window.clearTimeout(snackTimer);
+  snackTimer = window.setTimeout(() => bar.classList.remove("show"), 2600);
+}
 
 function render(settings: Settings): void {
   for (const group of document.querySelectorAll<HTMLElement>(".opt-choices")) {
@@ -13,12 +30,23 @@ function render(settings: Settings): void {
     if (!key) continue;
     const value = String(settings[key]);
     for (const button of group.querySelectorAll<HTMLButtonElement>("button")) {
-      button.classList.toggle("on", button.dataset.value === value);
+      const on = button.dataset.value === value;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-checked", String(on));
     }
   }
+
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[data-switch]")) {
+    const key = input.dataset.switch as "showClicks" | "quickMode" | undefined;
+    if (!key) continue;
+    input.checked = Boolean(settings[key]);
+  }
+
   const pct = settings.captureSpeed;
   const { settleMs, overlapPx } = captureConfig(settings);
   $<HTMLInputElement>("captureSpeed").value = String(pct);
+  const ratio = ((pct - CAPTURE_SPEED_MIN) / (CAPTURE_SPEED_MAX - CAPTURE_SPEED_MIN)) * 100;
+  $("speedFill").style.width = `${Math.max(0, Math.min(100, ratio))}%`;
   $("speedValue").textContent = `${pct}%`;
   $("speedHint").textContent = `每屏最多等 ${(settleMs / 1000).toFixed(1)} 秒，重叠 ${overlapPx}px`;
 }
@@ -59,10 +87,10 @@ function renderUpdate(status: UpdateStatus): void {
   $("updateStatus").textContent = text;
 
   // 没查到版本时仍要给「打开下载页 / 重载扩展」，只是没有命令可复制。
-  const showActions = available || status.state === "failed" || status.state === "permission";
-  $("updateCommandRow").hidden = !hasCommand;
-  $("updateCommandBox").hidden = !hasCommand;
-  $("updateActions").hidden = !showActions;
+  const showPanel = available || status.state === "failed" || status.state === "permission";
+  $("updatePanel").hidden = !showPanel;
+  $("updateCommandHint").hidden = !hasCommand;
+  $("updateCommand").hidden = !hasCommand;
   $("copyUpdate").hidden = !hasCommand;
   $("updateCommand").textContent = status.command || "";
   $("updateCommand").dataset.guide = status.guide || GITEE_RELEASES_PAGE;
@@ -106,6 +134,7 @@ async function copyCommand(): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     $("copyUpdate").textContent = "已复制";
+    toast("下载命令已复制到剪贴板");
   } catch {
     const area = document.createElement("textarea");
     area.value = text;
@@ -114,10 +143,48 @@ async function copyCommand(): Promise<void> {
     document.execCommand("copy");
     area.remove();
     $("copyUpdate").textContent = "已复制";
+    toast("下载命令已复制到剪贴板");
   }
 }
 
+function bindRailNav(): void {
+  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("#optionsNav .nav-item"));
+  const setActive = (id: string) => {
+    for (const link of links) link.classList.toggle("on", link.dataset.section === id);
+  };
+  for (const link of links) {
+    link.addEventListener("click", () => {
+      if (link.dataset.section) setActive(link.dataset.section);
+    });
+  }
+  if (typeof IntersectionObserver === "undefined") return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const visible = entries.find((entry) => entry.isIntersecting);
+      if (visible?.target.id) setActive(visible.target.id);
+    },
+    { rootMargin: "-18% 0px -68% 0px", threshold: 0 },
+  );
+  for (const section of document.querySelectorAll<HTMLElement>(".opt-section")) {
+    observer.observe(section);
+  }
+}
+
+function disarmReset(): void {
+  resetArmed = false;
+  if (resetTimer !== null) window.clearTimeout(resetTimer);
+  resetTimer = null;
+  const button = $("resetDefaults");
+  button.textContent = "恢复默认";
+  button.classList.remove("danger", "armed");
+}
+
 async function init(): Promise<void> {
+  const version = `v${chrome.runtime.getManifest().version}`;
+  $("version").textContent = version;
+  $("currentVer").textContent = version;
+  bindRailNav();
+
   render(await loadSettings());
   if (!supportsMp4()) {
     const mp4 = document.querySelector<HTMLButtonElement>(
@@ -136,7 +203,7 @@ async function init(): Promise<void> {
     group.addEventListener("click", async (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-value]");
       const key = group.dataset.key as keyof Settings | undefined;
-      if (!button || !key) return;
+      if (!button || button.disabled || !key) return;
       const raw = button.dataset.value!;
       const numeric =
         key === "retentionDays" ||
@@ -147,9 +214,32 @@ async function init(): Promise<void> {
       render(await saveSettings({ [key]: value } as Partial<Settings>));
     });
   }
+
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[data-switch]")) {
+    input.addEventListener("change", async () => {
+      const key = input.dataset.switch as "showClicks" | "quickMode" | undefined;
+      if (!key) return;
+      render(await saveSettings({ [key]: input.checked } as Partial<Settings>));
+    });
+  }
+
   $("captureSpeed").addEventListener("input", () => {
     const pct = Number(($("captureSpeed") as HTMLInputElement).value);
     void saveSettings({ captureSpeed: pct }).then(render);
+  });
+
+  $("resetDefaults").addEventListener("click", async () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      const button = $("resetDefaults");
+      button.textContent = "确认恢复？";
+      button.classList.add("danger", "armed");
+      resetTimer = window.setTimeout(disarmReset, 3000);
+      return;
+    }
+    disarmReset();
+    render(await saveSettings({ ...DEFAULT_SETTINGS }));
+    toast("已恢复默认设置");
   });
 
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));
