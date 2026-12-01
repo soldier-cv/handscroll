@@ -2,6 +2,22 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
+## v1.2.12 - 2026-12-01
+
+### Fixed
+
+- **升级命令失败即停，不再拿旧包覆盖当前扩展**：下载命令改为 `iwr -ErrorAction Stop` + `try/catch`，临时包按版本（GitHub 附件带 `sha256` 时按哈希）命名；404 / 半截包会停在 `catch` 里，不会再去 `Expand-Archive` 上一次留在 `%TEMP%` 的旧包。
+- **Gitee 附件被清理时自动降级**：拿到「有更新」后先对附件地址发 HEAD，404 就改用另一条渠道的同版本包；两条渠道都缺包时明确报「安装包已不在」，不再把死链交给用户（405 / 403 / 网络错误按「验不了」处理，不误判）。
+- **检查卡在「正在检查」会永久禁用按钮**：读存档状态时把 `checking` 改判为 `unknown`，升级后残留的「有新版本」改判为 `latest`，超过 6 小时的结论标成 `stale` 并撤下旧命令。
+- **检查失败 / 未授权不再沿用旧命令**：失败时清空 `command`，避免把指向已清理附件的命令继续摆在页面上。
+
+### Changed
+
+- **Gitee 发布按 1GB 配额治理**：`release.yml` 同步后只保留当前版本 + 上一版的历史附件（只删 `handscroll-*.zip`，不碰源码包）；所有 Gitee 请求带连接 / 总超时与重试，多个附件按体积从小到大上传，单个附件失败继续并最后统一报错。
+- GitHub Release 资产的 `digest` 会带进下载命令，先校验 sha256 再解压。
+- **Node 运行时统一到 26.14.0**：CI 与发布流水线锁定该补丁版本（不用浮动的 `26`），`engines` 下限提到 `>=24`（维护期 LTS）；本地已在 26.14.0 上跑通 `npm run check`。
+- 版本升至 1.2.12（`package.json` + `wxt.config.ts` + `package-lock.json`）。
+
 ## v1.2.11 - 2026-11-27
 
 ### Changed

@@ -28,12 +28,12 @@
 
 ## 快速开始
 
-环境：Node ≥ 22（本仓库在 22.17.0 上开发）。
+环境：Node ≥ 24（维护期 LTS）；仓库本地在 24.19.0 上开发，CI 与发布流水线锁定 Node 26.14.0（当前 Active LTS）。
 
 ```bash
 npm install
 npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.11-chrome.zip
+npm run zip            # 产出 .output/handscroll-1.2.12-chrome.zip
 ```
 
 **安装（三行，目录固定后就别再动）**
@@ -43,10 +43,10 @@ npm run zip            # 产出 .output/handscroll-1.2.11-chrome.zip
 ```powershell
 # 本地构建后直接解压到固定目录（在仓库根目录执行）
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.11-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+Expand-Archive .output\handscroll-1.2.12-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
 ```
 
-从 Release 升级时，把本地路径换成设置页给出的下载命令（`iwr <Release 附件地址> -OutFile "$env:TEMP\hs.zip"`）再 `Expand-Archive` 即可，**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
+从 Release 升级时，直接复制设置页给出的下载命令执行即可：包会下到按版本（有 sha256 时按哈希）命名的临时文件，校验通过才解压；下载失败就停在原地，不会用上一次留在 `%TEMP%` 的旧包覆盖当前扩展。**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
 
 然后浏览器打开 `chrome://extensions`（Edge 是 `edge://extensions`）：右上角开「开发者模式」→「加载已解压的扩展程序」→ 选 `%LOCALAPPDATA%\handscroll`（目录里要能直接看到 `manifest.json`）。装好后工具栏出现印式图标即可用。
 
@@ -138,7 +138,7 @@ handscroll/
 
 ```bash
 npm run check
-npm run zip          # .output/handscroll-1.2.11-chrome.zip，与 Release 附件同名
+npm run zip          # .output/handscroll-1.2.12-chrome.zip，与 Release 附件同名
 ```
 
 **Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。

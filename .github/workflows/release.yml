@@ -29,9 +29,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # 与 ci.yml 同一个补丁版本，发布产物可复现；engines 下限是 24（维护期 LTS）。
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26.14.0"
           cache: npm
 
       - run: npm ci
@@ -172,6 +173,11 @@ jobs:
 
       # 镜像失败不该让整个发版变红：GitHub Release 已经建好、用户已经能下载。
       # 代价是失败不在 job 状态里，所以脚本内部对关键失败一律 echo ::error::。
+      #
+      # Gitee 单仓附件总配额 1GB，且客户端会按「当前/上一版」下载，所以这里：
+      #   - 所有请求带超时 + 重试，避免 curl 卡住整个 job；
+      #   - 多个附件按体积从小到大传，单个失败继续，最后统一报错；
+      #   - 传完清掉「当前 + 上一版」之外的 handscroll 附件（源码包不在 Gitee，不误删）。
       - name: 同步 Release 到 Gitee
         if: github.repository == 'soldier-cv/handscroll'
         continue-on-error: true
@@ -189,11 +195,11 @@ jobs:
           OWNER="huaxudong"
           REPO="handscroll"
           API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
-          ASSET="$(find .output -maxdepth 1 -name '*.zip' -print -quit)"
-          ASSET_NAME="handscroll-${VERSION}-chrome.zip"
           GITEE_BODY_FILE="${{ steps.notes.outputs.gitee_body_file }}"
           BODY="$(cat "$GITEE_BODY_FILE" 2>/dev/null || true)"
           [ -n "$BODY" ] || BODY="长卷：纯本地的长截图与录制浏览器扩展。国内高速下载。"
+          # 统一超时与重试：拿不到响应就尽快失败，别把发版 job 挂住
+          CURL="curl -sS --connect-timeout 10 --retry 3 --retry-delay 2 --retry-connrefused"
 
           # 1. tag 同步：手动触发时本地可能没这个 tag，先现场造一个。
           export GIT_TERMINAL_PROMPT=0
@@ -207,7 +213,8 @@ jobs:
           fi
 
           # 2. 建 Release。用 multipart form 而不是 JSON：Gitee 对 JSON POST 偶发 WAF 400。
-          CREATE="$(curl -sS -X POST "${API}/releases" \
+          #    POST 不加重试：超时后重试可能建出重复 Release，只留超时兜底。
+          CREATE="$(curl -sS --connect-timeout 10 --max-time 120 -X POST "${API}/releases" \
             -F "access_token=${GITEE_TOKEN}" \
             -F "tag_name=${TAG}" \
             -F "target_commitish=main" \
@@ -219,9 +226,9 @@ jobs:
           # 3. 没拿到 id 说明已存在（补包重跑），复用并刷新说明。
           if [ -z "$ID" ]; then
             echo "创建未返回 id，查已有 Release（$TAG）..."
-            ID="$(curl -sS "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" | jq -r '.id // empty' 2>/dev/null || true)"
+            ID="$($CURL --max-time 120 "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}" | jq -r '.id // empty' 2>/dev/null || true)"
             if [ -n "$ID" ]; then
-              curl -sS -X PATCH "${API}/releases/${ID}" \
+              $CURL --max-time 120 -X PATCH "${API}/releases/${ID}" \
                 -F "access_token=${GITEE_TOKEN}" \
                 -F "tag_name=${TAG}" \
                 -F "name=handscroll ${TAG}" \
@@ -236,26 +243,83 @@ jobs:
             exit 1
           fi
 
-          # 5. 同名附件先删后传（Gitee 对重名附件报 400），三次重试。
-          for old in $(curl -sS "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
-                       | jq -r --arg n "$ASSET_NAME" '.[] | select(.name == $n) | .id' 2>/dev/null || true); do
-            curl -sS -X DELETE "${API}/releases/${ID}/attach_files/${old}?access_token=${GITEE_TOKEN}" || true
-          done
-
-          uploaded=0
-          for attempt in 1 2 3; do
-            RESP="$(curl -sS -X POST "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
-              -F "access_token=${GITEE_TOKEN}" \
-              -F "file=@${ASSET};filename=${ASSET_NAME};type=application/octet-stream" || true)"
-            if printf '%s' "$RESP" | jq -e '.id or .browser_download_url' >/dev/null 2>&1; then
-              uploaded=1
-              break
+          # 5. 附件：按体积从小到大传；同名先删（Gitee 对重名附件报 400）。
+          #    只传客户端认得出来的扩展包名，源码 / 说明文件不往 Gitee 搬。
+          failed=""
+          uploaded_ok=0
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            asset_name="$(basename "$asset")"
+            if ! printf '%s' "$asset_name" | grep -Eq '^handscroll-[0-9]+\.[0-9]+\.[0-9]+-(chrome|firefox)\.zip$'; then
+              echo "skip 非扩展包：$asset_name"
+              continue
             fi
-            echo "::warning::${ASSET_NAME} 第 ${attempt} 次上传失败：$RESP"
-            sleep 3
-          done
-          if [ "$uploaded" != "1" ]; then
-            echo "::error::${ASSET_NAME} 三次上传均失败，Gitee Release ${TAG} 缺少附件。请手动补传或删除该 Release 重跑。"
+            for old in $($CURL --max-time 120 "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
+                         | jq -r --arg n "$asset_name" '.[] | select(.name == $n) | .id' 2>/dev/null || true); do
+              $CURL --max-time 60 -X DELETE "${API}/releases/${ID}/attach_files/${old}?access_token=${GITEE_TOKEN}" || true
+            done
+
+            uploaded=0
+            for attempt in 1 2 3; do
+              # 重试前再删一次同名：上一次可能已传成功、只是响应丢了
+              if [ "$attempt" -gt 1 ]; then
+                for old in $($CURL --max-time 60 "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
+                             | jq -r --arg n "$asset_name" '.[] | select(.name == $n) | .id' 2>/dev/null || true); do
+                  $CURL --max-time 60 -X DELETE "${API}/releases/${ID}/attach_files/${old}?access_token=${GITEE_TOKEN}" || true
+                done
+              fi
+              RESP="$($CURL --max-time 300 -X POST "${API}/releases/${ID}/attach_files?access_token=${GITEE_TOKEN}" \
+                -F "access_token=${GITEE_TOKEN}" \
+                -F "file=@${asset};filename=${asset_name};type=application/octet-stream" || true)"
+              if printf '%s' "$RESP" | jq -e '.id or .browser_download_url' >/dev/null 2>&1; then
+                uploaded=1
+                break
+              fi
+              echo "::warning::${asset_name} 第 ${attempt} 次上传失败：$RESP"
+              sleep 3
+            done
+            if [ "$uploaded" != "1" ]; then
+              echo "::error::${asset_name} 三次上传均失败，Gitee Release ${TAG} 缺少该附件。"
+              failed="${failed} ${asset_name}"
+            else
+              uploaded_ok=$((uploaded_ok + 1))
+            fi
+          done < <(find .output -maxdepth 1 -name '*.zip' -printf '%s %p\n' | sort -n | cut -d' ' -f2-)
+
+          if [ -n "$failed" ]; then
+            echo "::error::以下附件未同步到 Gitee：${failed}。GitHub Release 已可下载，可稍后重跑或手动补传。"
             exit 1
           fi
-          echo "Gitee Release ${TAG} 同步完成（${ASSET_NAME}）"
+          # 守卫：一个附件都没传成功（.output 空 / 全被 skip）时不能进入清理，
+          # 否则会把历史附件删光、只留一个空壳 Release。
+          if [ "$uploaded_ok" -lt 1 ]; then
+            echo "::error::Gitee Release ${TAG} 没有成功上传任何附件，跳过历史附件清理。请检查 .output 里的 zip 产物。"
+            exit 1
+          fi
+          echo "Gitee Release ${TAG} 同步完成（${VERSION}，${uploaded_ok} 个附件）"
+
+          # 6. 附件配额：只保留当前版本 + 上一版，删掉更早版本的扩展包。
+          #    客户端只用 latest，留着历史包只会把 1GB 配额吃满、让新附件传不上去。
+          LIST="$($CURL --max-time 120 "${API}/releases?access_token=${GITEE_TOKEN}&per_page=100" || true)"
+          if ! printf '%s' "$LIST" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            echo "::warning::拿不到 Gitee Release 列表，跳过历史附件清理"
+            exit 0
+          fi
+          KEEP_OTHER="$(printf '%s' "$LIST" | jq -r --arg cur "$ID" \
+            '[.[] | select((.id|tostring) != $cur)] | sort_by(.created_at) | reverse | (.[0].id // empty)')"
+          for rid in $(printf '%s' "$LIST" | jq -r '.[].id'); do
+            [ "$rid" = "$ID" ] && continue
+            [ "$rid" = "$KEEP_OTHER" ] && continue
+            for aid in $($CURL --max-time 120 "${API}/releases/${rid}/attach_files?access_token=${GITEE_TOKEN}" \
+                         | jq -r '.[] | select(.name | test("^handscroll-[0-9.]+-(chrome|firefox)\\.zip$")) | .id' 2>/dev/null || true); do
+              # --fail：非 2xx 直接让 curl 非零退出；再查响应体，防止 200 + 错误 JSON 被当成已清理。
+              del_resp="$($CURL --fail --max-time 60 -X DELETE "${API}/releases/${rid}/attach_files/${aid}?access_token=${GITEE_TOKEN}" 2>/dev/null)"
+              del_status=$?
+              if [ "$del_status" -eq 0 ] && ! printf '%s' "$del_resp" | grep -Eq '"(message|error)"'; then
+                echo "已清理旧附件：release ${rid} / ${aid}"
+              else
+                echo "::warning::清理旧附件失败：release ${rid} / ${aid}（exit=${del_status} ${del_resp}）"
+              fi
+            done
+          done
+          echo "历史附件清理完成（保留 ${TAG} 与上一版 ${KEEP_OTHER:-无}）"

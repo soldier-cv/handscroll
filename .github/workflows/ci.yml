@@ -28,9 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 锁具体补丁版本：本地验证与发布产物用同一个运行时；浮动的 26 会在小版本更新后
+      # 悄悄换掉 Node，出问题时无法复现。
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26.14.0"
           cache: npm
 
       - run: npm ci

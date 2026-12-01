@@ -124,13 +124,15 @@ v1.2 新增：`bg:countdown`（offscreen → background → 页内 `page:countdo
        ├─ Gitee 不可用 → GitHub API 正式兜底（6s）
        ├─ 两条 API 都不通 → github.com/.../releases/latest 跟随 302 读 tag（6s）
        ├─ parseReleaseDto() 只认 vX.Y.Z，URL 由固定仓库 + tag 拼出，不采信响应链接
+       ├─ 有更新 → HEAD 附件地址；404 就换另一条渠道的同版本包，都缺包则报失败
+       ├─ 下载命令：临时包按版本/哈希命名，-ErrorAction Stop，失败不进 Expand-Archive
        ├─ isNewer() 只比数字段（v1.2.3-custom 与 1.2.3 等价）
        └─ 结果写 storage.local，广播 update:changed
 ```
 
 - 权限请求 `chrome.permissions.request` 必须在用户手势里发起，因此放在设置页「立即检查」按钮，不在 background 或页面加载时调。
-- 6 小时内复用缓存；「立即检查」带 `force=true` 穿透。
-- 下载 / 发布侧见 README「部署 / 分发」：`release.yml` 在 tag `v*` 时发 GitHub Release 并同步 Gitee Release，`sync-gitee.yml` 推源码镜像。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物 manifest 一致。
+- 6 小时内复用缓存；「立即检查」带 `force=true` 穿透。读缓存时先改判：`checking`（检查中途被关掉）→ `unknown`，已升到目标版本 → `latest`，超过 6 小时 → `stale` 并撤下旧命令——Gitee 的历史附件会按配额清理，旧命令不能继续给人。
+- 发布侧见 README「部署 / 分发」：`release.yml` 在 tag `v*` 时发 GitHub Release 并同步 Gitee Release（只保留当前 + 上一版附件），`sync-gitee.yml` 推源码镜像。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物 manifest 一致。
 
 **边界（AGENTS.md 硬规则 1）**：不做云服务——不上传任何画面 / 音频 / 结果，不做账号 / 同步 / 遥测。这里只有只读 GET，取回几百字节版本元数据；`optional_host_permissions` 默认不授予，装好扩展时是零网络权限。下载命令的 URL 完全由本地常量 + 校验过的 tag 拼出，绝不接响应里的 `download_url`。
 

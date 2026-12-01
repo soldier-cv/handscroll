@@ -6,13 +6,15 @@
 
 ## 1. 运行环境事实
 
-- Node ≥ 22（以 `package.json` 的 `engines` 为准）；版本以 `node -v` 为准，不要写死在文档里。
+- Node ≥ 24（以 `package.json` 的 `engines` 为准）；CI 与发布流水线锁定 `26.14.0`，本地开发最低 24。版本以 `node -v` 为准，不要写死在文档里。
 - 扩展产物在 `.output/chrome-mv3/`；加载方式 `chrome://extensions` → 开发者模式 → 加载已解压的扩展程序。发版入口 `npm run zip` → `.output/handscroll-<版本>-chrome.zip`。
 - 版本真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者一致；不要另记一份版本号。
 - 运行时图标只从 `public/icons/` 与 `public/favicon.ico` 进包；仓库根 `favicon.ico` 与 `favicon.svg` 供项目列表与离线预览识别，不参与扩展打包。`assets/logo/` 是母版与过程稿，**不要**把整个 `assets/` 设为 publicDir。
 - 生成类型在 `.wxt/`（`npm run prepare` 产出），提交时不入库。
 - 页内脚本 `entrypoints/injected.ts` 是 WXT 的 unlisted script，输出 `injected.js`，由 `chrome.scripting.executeScript({ files: ["injected.js"] })` 按需注入。
 - 发布与更新端点：GitHub Releases（`soldier-cv/handscroll`）+ Gitee 镜像（`huaxudong/handscroll`），客户端 **Gitee 优先、GitHub 降级**（`gitee.com/api/v5/repos/.../releases/latest` → `api.github.com/repos/.../releases/latest` → `github.com/.../releases/latest` 页面跟随 302 读 tag）。`.github/workflows/release.yml` 在 tag `v*` 时构建 zip、发 GitHub Release 并同步 Gitee Release；`sync-gitee.yml` 推源码镜像。版本号唯一真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，三者必须一致，产物 manifest 再复核一遍。Gitee 镜像需要 `GITEE_TOKEN` Secret：缺失时用 `::error::` 标注但不阻断 GitHub 发版，国内用户升级依赖它。
+- **Gitee 附件只保留当前 + 上一版**（单仓 1GB 总配额）：`release.yml` 同步后删除更早版本的 `handscroll-*.zip` 附件，不碰源码包；所有请求带 `--connect-timeout` / `--max-time` 与重试，多附件先小后大、单个失败继续。客户端会 HEAD 校验附件是否还在，404 就降级到另一条渠道——历史附件被清理不能变成死链。
+- 升 `GITEE_TOKEN` / 改 `release.yml` 的清理逻辑后，必须人工确认「客户端拿到的旧版本命令不会 404」：附件被删时 `src/background/update.ts` 的 HEAD 探测要能落到 GitHub。
 - 更新检查的主机权限是 `optional_host_permissions`，默认零网络权限；`chrome.permissions.request` 必须在用户手势里调（设置页「立即检查」按钮），不能放到 background / 页面加载时。
 
 ## 2. 硬规则（违反怎么发现）

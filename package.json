@@ -1,12 +1,12 @@
 {
   "name": "handscroll",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "private": true,
   "type": "module",
   "description": "长卷：纯本地的长截图与录制浏览器扩展",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "wxt",

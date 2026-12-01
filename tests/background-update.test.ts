@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkForUpdate, updateStatus } from "../src/background/update";
-import { GITEE_LATEST_API, GITHUB_LATEST_API, GITHUB_LATEST_PAGE } from "../src/shared/update";
+import {
+  GITEE_LATEST_API,
+  GITEE_RELEASES_PAGE,
+  GITHUB_LATEST_API,
+  GITHUB_LATEST_PAGE,
+} from "../src/shared/update";
 
 const store = new Map<string, unknown>();
 let permitted = true;
@@ -10,6 +15,16 @@ let githubTag: string | null = "v1.1.0";
 let pageTag: string | null = null;
 let calls: string[] = [];
 let firefoxAsset = false;
+/** 附件 HEAD 探测：默认 200；放进 set 的地址返回 404。 */
+let missingAssets = new Set<string>();
+/** 非 404 的 HEAD 状态（例如 405），默认 200。 */
+let headStatus = 200;
+let headCalls: string[] = [];
+
+const assetUrl = (source: "gitee" | "github", tag: string) =>
+  source === "gitee"
+    ? `https://gitee.com/huaxudong/handscroll/releases/download/${tag}/handscroll-${tag.replace(/^v/, "")}-chrome.zip`
+    : `https://github.com/soldier-cv/handscroll/releases/download/${tag}/handscroll-${tag.replace(/^v/, "")}-chrome.zip`;
 
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
@@ -51,7 +66,12 @@ vi.stubGlobal("chrome", {
   permissions: { contains: async () => permitted },
 });
 
-vi.stubGlobal("fetch", async (url: string) => {
+vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
+  if (init?.method === "HEAD") {
+    headCalls.push(url);
+    if (missingAssets.has(url)) return { ok: false, status: 404 };
+    return { ok: headStatus >= 200 && headStatus < 300, status: headStatus };
+  }
   calls.push(url);
   if (url === GITEE_LATEST_API) {
     if (!giteeTag) throw new Error("Gitee 不可达");
@@ -77,6 +97,9 @@ beforeEach(() => {
   calls = [];
   ua = CHROME_UA;
   firefoxAsset = false;
+  missingAssets = new Set();
+  headStatus = 200;
+  headCalls = [];
 });
 
 describe("background.checkForUpdate", () => {
@@ -232,5 +255,114 @@ describe("background.checkForUpdate", () => {
     await checkForUpdate(true);
     await checkForUpdate(true);
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("background：附件被清理 / 检查卡死 / 结论过期", () => {
+  it("Gitee 有更新但附件 404 → 改用 GitHub 同版本，命令指向 GitHub", async () => {
+    missingAssets.add(assetUrl("gitee", "v1.1.0"));
+
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.remote).toBe("v1.1.0");
+    expect(status.source).toBe("github");
+    expect(status.command).toContain(
+      "https://github.com/soldier-cv/handscroll/releases/download/v1.1.0/",
+    );
+    expect(headCalls).toEqual([assetUrl("gitee", "v1.1.0"), assetUrl("github", "v1.1.0")]);
+  });
+
+  it("Gitee 与 GitHub 的附件都不在了 → failed，不把死链交给用户", async () => {
+    missingAssets.add(assetUrl("gitee", "v1.1.0"));
+    missingAssets.add(assetUrl("github", "v1.1.0"));
+
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("failed");
+    expect(status.reason).toContain("安装包已不在");
+    expect(status.command).toBeNull();
+  });
+
+  it("服务端不支持 HEAD（405）→ 按「验不了」处理，不误报缺包", async () => {
+    headStatus = 405;
+
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.source).toBe("gitee");
+  });
+
+  it("状态卡在 checking（检查中途被关掉）→ 读出来是 unknown，按钮可再点", async () => {
+    store.set("updateStatus", {
+      state: "checking",
+      current: "v1.0.0",
+      remote: null,
+      command: null,
+      guide: GITEE_RELEASES_PAGE,
+      checkedAt: Date.now(),
+      source: "gitee",
+      browser: "chrome",
+    });
+    const status = await updateStatus();
+    expect(status.state).toBe("unknown");
+    expect(status.reason).toContain("重新检查");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("结论超过 6 小时 → stale，旧命令不再暴露", async () => {
+    store.set("updateStatus", {
+      state: "available",
+      current: "v1.0.0",
+      remote: "v1.2.0",
+      command: "iwr 三天前的命令",
+      guide: GITEE_RELEASES_PAGE,
+      checkedAt: Date.now() - 7 * 60 * 60 * 1000,
+      source: "gitee",
+      browser: "chrome",
+    });
+    const status = await updateStatus();
+    expect(status.state).toBe("stale");
+    expect(status.command).toBeNull();
+    expect(status.reason).toContain("超过 6 小时");
+  });
+
+  it("检查失败时清掉上次记住的命令", async () => {
+    store.set("updateStatus", {
+      state: "available",
+      current: "v1.0.0",
+      remote: "v1.1.0",
+      command: "iwr 上次的命令",
+      guide: GITEE_RELEASES_PAGE,
+      checkedAt: Date.now(),
+      source: "gitee",
+      browser: "chrome",
+    });
+    giteeTag = null;
+    githubTag = null;
+    pageTag = null;
+
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("failed");
+    expect(status.command).toBeNull();
+  });
+
+  it("发布页版本不比当前新时，不因更早版本附件被清理而误报失败", async () => {
+    giteeTag = null;
+    githubTag = null;
+    pageTag = "v1.0.0";
+    // 更早版本的附件已经不在了，但页面读到的 tag 并不比已装版本新
+    missingAssets.add(assetUrl("github", "v1.0.0"));
+
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("latest");
+    expect(status.remote).toBe("v1.0.0");
+    expect(status.reason).toBeNull();
+    expect(headCalls).toHaveLength(0);
+  });
+
+  it("下载命令按版本命名临时包、失败即停，不再复用固定 hs.zip", async () => {
+    const status = await checkForUpdate(true);
+    expect(status.command).toContain("-ErrorAction Stop");
+    expect(status.command).toContain("hs-1.1.0.zip");
+    expect(status.command).not.toContain("hs.zip");
+    expect(status.command).toContain("catch{");
   });
 });

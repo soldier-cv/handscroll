@@ -30,6 +30,9 @@ export const UPDATE_ORIGINS = [
 
 export type UpdateSource = "gitee" | "github" | "page";
 
+/** 版本端点 / Release 结论的复用窗口；超过它就必须重新查，旧命令不再交给用户。 */
+export const UPDATE_CACHE_MS = 6 * 60 * 60 * 1000;
+
 /** 当前只发布 Chromium 构建；Firefox 适配完成前，FireFox 用户拿不到可用命令。 */
 export type BrowserKind = "chrome" | "firefox";
 
@@ -47,11 +50,25 @@ export interface ReleaseInfo {
   browser: BrowserKind;
   /** 实际选中的资产名；与当前浏览器不一致时为 true（Firefox 适配前会发生）。 */
   mismatch: boolean;
+  /** 选中资产名（与下载命令里的文件名同源）。 */
+  asset: string;
+  /** 资产地址；同样只由固定仓库 + 校验过的 tag 拼出。 */
+  assetUrl: string;
+  /** GitHub 会给出 sha256:<hex>；Gitee 没有时为 null。 */
+  digest: string | null;
   command: string;
   guide: string;
 }
 
-export type UpdateState = "unknown" | "checking" | "latest" | "available" | "failed" | "permission";
+export type UpdateState =
+  | "unknown"
+  | "checking"
+  | "latest"
+  | "available"
+  /** 上次结论已经过了复用窗口：附件可能已被清理，旧命令不能再给用户。 */
+  | "stale"
+  | "failed"
+  | "permission";
 
 export interface UpdateStatus {
   state: UpdateState;
@@ -115,6 +132,40 @@ export function isNewer(remote: string, current: string): boolean {
   return compareVersions(remote, current) > 0;
 }
 
+/**
+ * 把存档里的结论按「现在」重新判读，避免缓存骗人：
+ *   - checking：检查中途浏览器被关掉，状态会永远停在「正在检查」并禁用按钮；
+ *   - available 但已不比当前新：用户已经手动升级，不能再报有更新；
+ *   - available / latest 超过复用窗口：Gitee 的历史附件会被清，旧命令不能再给用户。
+ * 三种情况都不发网络请求，只把状态改成需要重新检查。
+ */
+export function reconcileUpdateStatus(status: UpdateStatus, current: string): UpdateStatus {
+  const next: UpdateStatus = { ...status, current };
+  if (next.state === "checking") {
+    return {
+      ...next,
+      state: "unknown",
+      command: null,
+      reason: "上次检查没有完成，请重新检查",
+    };
+  }
+  if (next.state === "available" && next.remote && !isNewer(next.remote, current)) {
+    return { ...next, state: "latest", remote: current, command: null, reason: null };
+  }
+  if (
+    (next.state === "available" || next.state === "latest") &&
+    next.checkedAt &&
+    Date.now() - next.checkedAt > UPDATE_CACHE_MS
+  ) {
+    return { ...next, state: "stale", command: null, reason: "上次检查已超过 6 小时" };
+  }
+  // UI 在失败 / 未授权时不展示命令，但存储里不该留着上一次下载命令的残留。
+  if ((next.state === "failed" || next.state === "permission") && next.command) {
+    return { ...next, command: null };
+  }
+  return next;
+}
+
 /** tag_name -> 规范版本号。只认 vX.Y.Z，顺带挡住被用来拼任意 URL 的畸形响应。 */
 export function parseTag(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -135,6 +186,21 @@ export function assetName(version: string, browser: BrowserKind): string {
 
 const ASSET_RE = /^handscroll-\d+\.\d+\.\d+-(chrome|firefox)\.zip$/;
 
+/** 资产名 -> GitHub 给的 sha256（去掉前缀、校验成 64 位 hex）。Gitee 没有就返回 null。 */
+function digestOf(assets: unknown[], name: string): string | null {
+  for (const item of assets) {
+    if (typeof item !== "object" || item === null) continue;
+    const value = item as { name?: unknown; digest?: unknown };
+    if (value.name !== name || typeof value.digest !== "string") continue;
+    const digest = value.digest
+      .trim()
+      .replace(/^sha256:/i, "")
+      .toLowerCase();
+    return /^[0-9a-f]{64}$/.test(digest) ? digest : null;
+  }
+  return null;
+}
+
 /**
  * 从 Release 的 assets 里挑包：优先当前浏览器的，还没有就退回 Chrome（目前只发了 Chromium 版）。
  * 只认严格匹配的名字，不采信响应里的 download_url，避免被劫持的响应指向任意 exe/zip。
@@ -143,7 +209,7 @@ export function pickAsset(
   assets: unknown,
   version: string,
   browser: BrowserKind,
-): { name: string; browser: BrowserKind; mismatch: boolean } | null {
+): { name: string; browser: BrowserKind; mismatch: boolean; digest: string | null } | null {
   if (!Array.isArray(assets)) return null;
   const names = assets
     .map((item) => {
@@ -159,21 +225,51 @@ export function pickAsset(
   const name = names.includes(wanted) ? wanted : fallback;
   if (!names.includes(name)) return null;
   const chosen = /-(chrome|firefox)\.zip$/.exec(name)?.[1] as BrowserKind;
-  return { name, browser: chosen, mismatch: chosen !== browser };
+  return { name, browser: chosen, mismatch: chosen !== browser, digest: digestOf(assets, name) };
 }
 
-/** 下载命令完全由本地常量 + 校验过的 tag / 资产名拼出，绝不接响应里的 download_url。 */
-export function buildDownloadCommand(version: string, source: UpdateSource, name: string): string {
+/** Release 附件的固定地址：仓库常量 + 校验过的 tag + 严格匹配的资产名。 */
+export function releaseAssetUrl(version: string, source: UpdateSource, name: string): string {
   const base =
     source === "gitee"
       ? `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases/download/${version}`
       : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${version}`;
-  return (
-    `iwr ${base}/${name} -OutFile "$env:TEMP\\hs.zip"; ` +
-    `Expand-Archive "$env:TEMP\\hs.zip" -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force; ` +
-    // zip 内文件时间戳是 1980 年，Chrome 有时因此不认文件已变；强制刷新一次。
+  return `${base}/${name}`;
+}
+
+/**
+ * 下载命令：临时包按版本（有 sha256 就按哈希）命名，下载失败或校验不符直接停在 catch，
+ * 绝不拿上一次留在 %TEMP% 的旧包去解压覆盖当前扩展。
+ */
+export function buildDownloadCommand(
+  version: string,
+  source: UpdateSource,
+  name: string,
+  digest: string | null = null,
+): string {
+  const url = releaseAssetUrl(version, source, name);
+  const ver = version.replace(/^[vV]/, "");
+  const temp = digest ? `hs-${digest}.zip` : `hs-${ver}.zip`;
+  // zip 内文件时间戳是 1980 年，Chrome 有时因此不认文件已变；强制刷新一次。
+  const refresh =
     `Get-ChildItem "$env:LOCALAPPDATA\\handscroll" -Recurse -File | ` +
-    `ForEach-Object { $_.LastWriteTime = Get-Date }`
+    `ForEach-Object { $_.LastWriteTime = Get-Date }`;
+  const install = `Expand-Archive $z -DestinationPath "$env:LOCALAPPDATA\\handscroll" -Force;${refresh}`;
+  if (!digest) {
+    return (
+      `$u='${url}';$z="$env:TEMP\\${temp}";try{` +
+      `iwr $u -OutFile $z -ErrorAction Stop;` +
+      `${install}` +
+      `}catch{Write-Host "更新失败: $_" -ForegroundColor Red;exit 1}`
+    );
+  }
+  return (
+    `$u='${url}';$h='${digest}';$z="$env:TEMP\\${temp}";try{` +
+    `if(-not(Test-Path $z)-or(Get-FileHash $z -Algorithm SHA256).Hash -ne $h){` +
+    `iwr $u -OutFile $z -ErrorAction Stop};` +
+    `if((Get-FileHash $z -Algorithm SHA256).Hash -ne $h){throw 'sha256 不符'};` +
+    `${install}` +
+    `}catch{Write-Host "更新失败: $_" -ForegroundColor Red;exit 1}`
   );
 }
 
@@ -191,6 +287,7 @@ export function parseReleaseDto(
   // Release 里暂时还没列资产时，按当前唯一发布的 Chromium 构建兜底。
   const picked = pickAsset(value.assets, version, browser);
   const name = picked?.name ?? assetName(version, "chrome");
+  const digest = picked?.digest ?? null;
   const mismatch = picked ? picked.mismatch : browser !== "chrome";
   return {
     version,
@@ -199,7 +296,10 @@ export function parseReleaseDto(
     source,
     browser,
     mismatch,
-    command: buildDownloadCommand(version, source, name),
+    asset: name,
+    assetUrl: releaseAssetUrl(version, source, name),
+    digest,
+    command: buildDownloadCommand(version, source, name, digest),
     guide: releasePageFor(source),
   };
 }

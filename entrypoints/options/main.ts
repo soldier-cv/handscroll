@@ -56,6 +56,7 @@ const STATE_TEXT: Record<UpdateStatus["state"], string> = {
   checking: "正在检查…",
   latest: "已是最新",
   available: "有新版本",
+  stale: "需要重新检查",
   failed: "检查失败",
   permission: "需要授权",
 };
@@ -87,7 +88,11 @@ function renderUpdate(status: UpdateStatus): void {
   $("updateStatus").textContent = text;
 
   // 没查到版本时仍要给「打开下载页 / 重载扩展」，只是没有命令可复制。
-  const showPanel = available || status.state === "failed" || status.state === "permission";
+  const showPanel =
+    available ||
+    status.state === "stale" ||
+    status.state === "failed" ||
+    status.state === "permission";
   $("updatePanel").hidden = !showPanel;
   $("updateCommandHint").hidden = !hasCommand;
   $("updateCommand").hidden = !hasCommand;

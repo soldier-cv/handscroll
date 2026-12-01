@@ -387,7 +387,7 @@
           <div class="row">
             <span class="label"
               >当前版本<span class="sub">只读地查询 Gitee / GitHub Releases</span
-              ><span class="update-state" id="updateState"><span class="pip"></span>已是最新 · v1.2.0</span></span
+              ><span class="update-state" id="updateState"><span class="pip"></span>已是最新 · v1.2.12</span></span
             >
             <button class="btn" id="checkBtn" type="button">立即检查</button>
           </div>
@@ -395,11 +395,8 @@
             <span class="label">下载命令<span class="sub">复制到 PowerShell 执行，然后点「重载扩展」</span></span>
           </div>
           <div class="row" id="codeRow" hidden>
-            <code class="code"
-              >iwr https://gitee.com/huaxudong/handscroll/releases/download/v1.2.10/handscroll-1.2.10-chrome.zip
-              -OutFile "$env:TEMP\hs.zip"; Expand-Archive "$env:TEMP\hs.zip" -DestinationPath
-              "$env:LOCALAPPDATA\handscroll" -Force</code
-            >
+            <!-- prettier-ignore -->
+            <code class="code">$u='https://gitee.com/huaxudong/handscroll/releases/download/v1.2.12/handscroll-1.2.12-chrome.zip';$h='2f9d6a1c4b8e0f37a5c2d94e6b18f0a3c7d5e92b4f6a8c1d3e5b7a9c0d2e4f68';$z="$env:TEMP\hs-$h.zip";try{if(-not(Test-Path $z)-or(Get-FileHash $z -Algorithm SHA256).Hash -ne $h){iwr $u -OutFile $z -ErrorAction Stop};if((Get-FileHash $z -Algorithm SHA256).Hash -ne $h){throw 'sha256 不符'};Expand-Archive $z -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force;Get-ChildItem "$env:LOCALAPPDATA\handscroll" -Recurse -File | ForEach-Object { $_.LastWriteTime = Get-Date }}catch{Write-Host "更新失败: $_" -ForegroundColor Red;exit 1}</code>
           </div>
           <div class="row" id="actionRow" hidden>
             <span class="actions"

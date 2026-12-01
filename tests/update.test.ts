@@ -16,6 +16,8 @@ import {
   parseTag,
   parseTagFromReleaseUrl,
   parseVersion,
+  reconcileUpdateStatus,
+  releaseAssetUrl,
   releasePageFor,
 } from "../src/shared/update";
 
@@ -146,6 +148,106 @@ describe("下载命令与权限", () => {
     expect(status.current).toBe("v1.0.0");
     expect(status.command).toBeNull();
   });
+
+  it("附件地址只由固定仓库 + 版本 + 资产名拼出", () => {
+    expect(releaseAssetUrl("v1.3.0", "gitee", "handscroll-1.3.0-chrome.zip")).toBe(
+      "https://gitee.com/huaxudong/handscroll/releases/download/v1.3.0/handscroll-1.3.0-chrome.zip",
+    );
+    expect(releaseAssetUrl("v1.3.0", "github", "handscroll-1.3.0-chrome.zip")).toBe(
+      "https://github.com/soldier-cv/handscroll/releases/download/v1.3.0/handscroll-1.3.0-chrome.zip",
+    );
+  });
+
+  it("下载失败即停、临时包按版本命名，不会解压上一次留下的旧包", () => {
+    const command = buildDownloadCommand("v1.3.0", "gitee", "handscroll-1.3.0-chrome.zip");
+    expect(command).toContain("-ErrorAction Stop");
+    expect(command).toContain('$z="$env:TEMP\\hs-1.3.0.zip"');
+    expect(command).not.toContain("hs.zip");
+    expect(command).toContain("catch{");
+    expect(command).toContain("exit 1");
+    // 失败分支在解压语句之外：iwr 抛错后不会再执行 Expand-Archive
+    expect(command.indexOf("iwr $u")).toBeLessThan(command.indexOf("Expand-Archive"));
+  });
+
+  it("有 sha256 时先校验后解压，校验语句在解压之前", () => {
+    const digest = "b".repeat(64);
+    const command = buildDownloadCommand("v1.3.0", "github", "handscroll-1.3.0-chrome.zip", digest);
+    expect(command).toContain(`$h='${digest}'`);
+    expect(command).toContain("Get-FileHash");
+    expect(command.indexOf("throw 'sha256 不符'")).toBeLessThan(command.indexOf("Expand-Archive"));
+    expect(command).toContain("LastWriteTime = Get-Date");
+  });
+});
+
+describe("存档状态重判", () => {
+  const base = initialUpdateStatus("v1.0.0");
+
+  it("检查中途被关掉（checking）→ unknown，按钮不再永久禁用", () => {
+    const next = reconcileUpdateStatus({ ...base, state: "checking" }, "v1.0.0");
+    expect(next.state).toBe("unknown");
+    expect(next.command).toBeNull();
+    expect(next.reason).toContain("重新检查");
+  });
+
+  it("已经手动升到 remote 版本 → latest", () => {
+    const next = reconcileUpdateStatus(
+      {
+        ...base,
+        state: "available",
+        remote: "v1.2.11",
+        command: "iwr 旧命令",
+        checkedAt: Date.now(),
+      },
+      "v1.2.11",
+    );
+    expect(next.state).toBe("latest");
+    expect(next.command).toBeNull();
+    expect(next.remote).toBe("v1.2.11");
+  });
+
+  it("结论超过复用窗口 → stale，旧命令不再交给用户", () => {
+    const next = reconcileUpdateStatus(
+      {
+        ...base,
+        state: "available",
+        remote: "v1.3.0",
+        command: "iwr 旧命令",
+        checkedAt: Date.now() - 7 * 60 * 60 * 1000,
+      },
+      "v1.0.0",
+    );
+    expect(next.state).toBe("stale");
+    expect(next.command).toBeNull();
+    expect(next.reason).toContain("超过 6 小时");
+  });
+
+  it("窗口内且确实更新 → 原样保留命令", () => {
+    const next = reconcileUpdateStatus(
+      {
+        ...base,
+        state: "available",
+        remote: "v1.3.0",
+        command: "iwr 新命令",
+        checkedAt: Date.now(),
+      },
+      "v1.0.0",
+    );
+    expect(next.state).toBe("available");
+    expect(next.command).toBe("iwr 新命令");
+  });
+
+  it("失败 / 未授权状态残留的命令会被清掉", () => {
+    const failed = reconcileUpdateStatus(
+      { ...base, state: "failed", command: "iwr 旧命令" },
+      "v1.0.0",
+    );
+    expect(failed.command).toBeNull();
+    const denied = reconcileUpdateStatus(
+      { ...base, state: "permission", command: "iwr 旧命令" },
+      "v1.0.0",
+    );
+    expect(denied.command).toBeNull();
+  });
 });
 
 describe("浏览器判别与资产选择", () => {
@@ -175,15 +277,34 @@ describe("浏览器判别与资产选择", () => {
       name: "handscroll-1.3.0-firefox.zip",
       browser: "firefox",
       mismatch: false,
+      digest: null,
     });
     expect(pickAsset(assets("handscroll-1.3.0-chrome.zip"), "v1.3.0", "firefox")).toEqual({
       name: "handscroll-1.3.0-chrome.zip",
       browser: "chrome",
       mismatch: true,
+      digest: null,
     });
     expect(pickAsset(assets("handscroll-1.3.0-chrome.zip"), "v1.3.0", "chrome")!.mismatch).toBe(
       false,
     );
+  });
+
+  it("GitHub 的 sha256 digest 会被带进下载命令，畸形 digest 一律忽略", () => {
+    const digest = "a".repeat(64);
+    const withDigest = (value: unknown) => [{ name: "handscroll-1.3.0-chrome.zip", digest: value }];
+    expect(pickAsset(withDigest(`sha256:${digest}`), "v1.3.0", "chrome")!.digest).toBe(digest);
+    expect(pickAsset(withDigest("sha256:nothex"), "v1.3.0", "chrome")!.digest).toBeNull();
+    expect(pickAsset(withDigest(42), "v1.3.0", "chrome")!.digest).toBeNull();
+
+    const info = parseReleaseDto(
+      { tag_name: "v1.3.0", assets: withDigest(`sha256:${digest}`) },
+      "github",
+      "chrome",
+    )!;
+    expect(info.digest).toBe(digest);
+    expect(info.command).toContain(`$h='${digest}'`);
+    expect(info.command).toContain(`hs-${digest}.zip`);
   });
 
   it("只认严格合法的资产名，不采信下载 URL", () => {
