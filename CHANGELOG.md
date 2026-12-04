@@ -2,6 +2,18 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
+## v1.2.13 - 2026-12-04
+
+### Changed
+
+- **Gitee 镜像改由本机流水线发布**：GitHub 托管 runner 在境外，往 Gitee 上传实测只有 10~16 KB/s（几十 MB 的包要跑 30~45 分钟且常中途断开）；本机到 Gitee 上行约 1.4 MB/s，快 45~100 倍。发布流水线里的 Gitee 同步步骤已移除，改由本机 Woodpecker 在 tag 事件后执行，GitHub Actions 只负责构建与建 Release。
+- **Gitee 侧清单指向 Gitee**：同步时自动把 `latest.json` 里本仓库的 GitHub 下载地址改写为 Gitee 地址。此前客户端从 Gitee 查到新版本、实际下载却回落到 GitHub 慢链路，国内用户升级体验与镜像目的相悖。
+
+### 说明
+
+- 本版无功能变更，是一次发布链路验证版：用于确认「GitHub 构建 → 本机同步 → Gitee 可下载」整条链路在真实发版下可用。
+- 版本号升至 1.2.13（`package.json` + `wxt.config.ts` + `package-lock.json`）。
+
 ## v1.2.12 - 2026-12-01
 
 ### Fixed
