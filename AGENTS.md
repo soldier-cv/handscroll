@@ -1,5 +1,8 @@
 # 长卷 · handscroll — Agent 工作规约
 
+技能入口：先读 `skill-ops`，再读 `dev-commons`；本仓为浏览器扩展，无类型技能（见 skill-ops 路由表；技能包 github.com/soldier-cv/skills）。
+提交钩子：clone 后执行 `git config core.hooksPath .githooks`（中文提交说明由 commit-msg 钩子检查）。
+
 ## 0. 定位
 
 纯本地的 Chrome / Edge MV3 扩展：长截图与录制，同一个框出两种产物。仓库 `/opt/code/handscroll-repo`（远端 `origin` = `https://github.com/soldier-cv/handscroll.git`），分支 `main`。需求台账在 `docs/requirements.md`，界面硬规格在 `docs/design.md`（v1.2.1 起视觉改 Material Design 3，v1.2.2 按 role 收敛配色，v1.2.10 收敛为「克制的仪器感」，见 §5 顶部），标志在 `docs/identity.md`，场景与录制配置在 `docs/scenarios.md`，消息流在 `docs/architecture.md`。
@@ -24,7 +27,7 @@
 3. **界面走 Material Design 3 的克制实现**：色彩按 **role token** 组织，而不是按「用了几种颜色」评判——M3 有 26+ 标准角色，primary / secondary / tertiary / error 各有分工，同屏出现多个角色是正常的，关键是每个彩色元素都能说清自己承担哪个角色。`--primary` 深靛蓝只给最高强调（主行动、焦点、链接），`--tertiary` 朱砂只给「正在录」，`error` 红只留给真实错误；`--secondary` 与 `--surface-container*` 走中性灰，装饰（缩略图底、分隔、页脚）不得随手给色块。不做薰衣草色、满屏胶囊、版本徽章、绿色状态点；每个视图只留一个实心主按钮，其余靠白底、1px 描边与明度分层。token 唯一来源是 `src/ui/tokens.css`（旧名 `--tint` / `--label*` 等是兼容别名），形状用 `--sh-*` 小圆角，字体走 M3 type scale。检测：无头 Chrome 截图三张（弹窗 / 设置 / 结果），每个彩色元素都能对应到具名 role、无散落 hex、无渐变、tertiary 与 error 不混淆。
 4. **不申请 `<all_urls>`**：只靠 `activeTab` + `scripting` 按需注入。检测：看 `.output/chrome-mv3/manifest.json` 的 `permissions` / `host_permissions`，必须无 `<all_urls>`。
 5. **覆盖层要藏起来再抓帧**：`captureVisibleTab` 会拍到屏幕上的一切，采集每帧前必须 `overlay.hideForCapture()` + 两帧重绘。检测：`npm test` 跑通相关测试与抓帧状态验证。
-6. **界面不堆需求说明文字（§0.2）**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
+6. **界面不堆需求说明文字**：需求描述、实现说明、设计思路严禁出现在页面 UI 上给用户看；页面只放状态、操作和简洁提示（如「全部在本地处理，不上传」）。检测：`grep -rnE "本功能实现|为了满足需求|根据需求" entrypoints/ src/ui/` 结果为 0 命中。
 
 ## 3. 开发与验证流程
 
