@@ -374,4 +374,41 @@ describe("preferAuthoritativeRelease", () => {
     expect(picked.info.command).toContain("gitee.com/huaxudong/handscroll");
     expect(picked.note).toBeNull();
   });
+
+  it("同版本镜像已有 digest 时不被覆盖；资产名不同时不误并 digest", () => {
+    const mirrorDigest = "a".repeat(64);
+    const githubDigest = "b".repeat(64);
+    const kept = preferAuthoritativeRelease(
+      base("v1.1.0", "gitee", mirrorDigest),
+      base("v1.1.0", "github", githubDigest),
+    );
+    expect(kept.info.digest).toBe(mirrorDigest);
+
+    const diffAsset = {
+      ...base("v1.1.0", "github", githubDigest),
+      asset: "handscroll-1.1.0-firefox.zip",
+    };
+    const noMerge = preferAuthoritativeRelease(base("v1.1.0", "gitee"), diffAsset);
+    expect(noMerge.info.digest).toBeNull();
+  });
+
+  it("同版本镜像缺浏览器包而权威源完整 → 采用权威源", () => {
+    const mirror = { ...base("v1.1.0", "gitee"), browser: "firefox" as const, mismatch: true };
+    const auth = {
+      ...base("v1.1.0", "github", "d".repeat(64)),
+      browser: "firefox" as const,
+      asset: "handscroll-1.1.0-firefox.zip",
+      mismatch: false,
+    };
+    const picked = preferAuthoritativeRelease(mirror, auth);
+    expect(picked.info.source).toBe("github");
+    expect(picked.info.mismatch).toBe(false);
+    expect(picked.note).toBeNull();
+  });
+
+  it("镜像版本高于权威源时附带告警说明", () => {
+    const picked = preferAuthoritativeRelease(base("v1.3.0", "gitee"), base("v1.1.0", "github"));
+    expect(picked.info.source).toBe("gitee");
+    expect(picked.note).toContain("高于权威源 GitHub");
+  });
 });

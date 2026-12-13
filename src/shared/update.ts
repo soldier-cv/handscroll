@@ -273,11 +273,12 @@ export function buildDownloadCommand(
   );
 }
 
-
 /**
  * 镜像已给出高于本机的版本时，限时对照权威源：
  * - 权威源更高 → 采用权威源；
+ * - 同版本但镜像缺当前浏览器包而权威源完整 → 采用权威源；
  * - 权威源同版本且带 digest、镜像没有 → 把摘要并进镜像下载命令（同一文件）；
+ * - 镜像版本异常高于权威源 → 保留镜像但附带明确告警；
  * - 复核失败 → 维持镜像，并标明仅确认到的来源。
  */
 export function preferAuthoritativeRelease(
@@ -290,22 +291,28 @@ export function preferAuthoritativeRelease(
   }
 
   let info = mirror;
-  if (
-    authoritative &&
-    compareVersions(authoritative.version, mirror.version) === 0 &&
-    !mirror.digest &&
-    authoritative.digest &&
-    authoritative.asset === mirror.asset
-  ) {
-    info = {
-      ...mirror,
-      digest: authoritative.digest,
-      command: buildDownloadCommand(
-        mirror.version,
-        mirror.source,
-        mirror.asset,
-        authoritative.digest,
-      ),
+  if (authoritative && compareVersions(authoritative.version, mirror.version) === 0) {
+    if (mirror.mismatch && !authoritative.mismatch) {
+      return { info: authoritative, note: null };
+    }
+    if (!mirror.digest && authoritative.digest && authoritative.asset === mirror.asset) {
+      info = {
+        ...mirror,
+        digest: authoritative.digest,
+        command: buildDownloadCommand(
+          mirror.version,
+          mirror.source,
+          mirror.asset,
+          authoritative.digest,
+        ),
+      };
+    }
+  }
+
+  if (authoritative && compareVersions(mirror.version, authoritative.version) > 0) {
+    return {
+      info,
+      note: `警告：Gitee 版本 ${mirror.version} 高于权威源 GitHub（${authoritative.version}）且无摘要校验，请先在发布页核实`,
     };
   }
 

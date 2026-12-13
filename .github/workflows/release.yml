@@ -107,7 +107,7 @@ jobs:
               const m = heading.exec(line);
               if (m) {
                 if (grab) break;
-                grab = m[1].replace(/^v/, "").trim() === want;
+                grab = m[1].replace(/^\[?v?/i, "").replace(/\]$/, "").trim() === want;
                 continue;
               }
               if (grab) buf.push(line);
@@ -123,7 +123,7 @@ jobs:
               for (const line of lines) {
                 if (/^##\s+/.test(line)) {
                   if (grab) break;
-                  grab = /^##\s+(?:Unreleased|\[?未发布\]?)/i.test(line);
+                  grab = /^##\s+(?:\[?Unreleased\]?|\[?未发布\]?)/i.test(line);
                   continue;
                 }
                 if (grab) buf.push(line);
@@ -143,6 +143,7 @@ jobs:
             echo "| 文件 | 说明 |"
             echo "| --- | --- |"
             echo "| \`handscroll-${VERSION}-chrome.zip\` | Chrome / Edge MV3 扩展包；解压到 \`%LOCALAPPDATA%\\handscroll\` 后，在 \`chrome://extensions\` 选「加载已解压的扩展程序」 |"
+            echo "| \`SHA256SUMS\` | 各扩展包的 SHA-256 摘要，可用于手动核验完整性 |"
             echo
             echo "国内用户可在 [Gitee Releases](https://gitee.com/huaxudong/handscroll/releases) 高速下载。"
             echo

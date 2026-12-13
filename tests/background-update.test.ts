@@ -38,14 +38,23 @@ vi.stubGlobal("navigator", {
   },
 });
 
-const dto = (tag: string) => {
+let githubDigest: string | null = null;
+
+const dto = (tag: string, digest: string | null = null) => {
   const v = tag.replace(/^[vV]/, "");
   return {
     tag_name: tag,
     body: "版本说明",
     assets: [
-      { name: `handscroll-${v}-chrome.zip` },
-      ...(firefoxAsset ? [{ name: `handscroll-${v}-firefox.zip` }] : []),
+      { name: `handscroll-${v}-chrome.zip`, ...(digest ? { digest: `sha256:${digest}` } : {}) },
+      ...(firefoxAsset
+        ? [
+            {
+              name: `handscroll-${v}-firefox.zip`,
+              ...(digest ? { digest: `sha256:${digest}` } : {}),
+            },
+          ]
+        : []),
     ],
   };
 };
@@ -79,7 +88,7 @@ vi.stubGlobal("fetch", async (url: string, init?: { method?: string }) => {
   }
   if (url === GITHUB_LATEST_API) {
     if (!githubTag) throw new Error("GitHub 不可达");
-    return { ok: true, json: async () => dto(githubTag!) };
+    return { ok: true, json: async () => dto(githubTag!, githubDigest) };
   }
   if (url === GITHUB_LATEST_PAGE) {
     if (!pageTag) throw new Error("页面不可达");
@@ -100,6 +109,7 @@ beforeEach(() => {
   missingAssets = new Set();
   headStatus = 200;
   headCalls = [];
+  githubDigest = null;
 });
 
 describe("background.checkForUpdate", () => {
@@ -151,13 +161,44 @@ describe("background.checkForUpdate", () => {
     expect(calls).toEqual([GITEE_LATEST_API, GITHUB_LATEST_API]);
   });
 
-  it("Gitee 说已是最新、GitHub 复核失败 → 维持已是最新", async () => {
+  it("Gitee 说已是最新、GitHub 复核失败 → 维持已是最新并标明仅确认到 Gitee", async () => {
     giteeTag = "v1.0.0";
     githubTag = null;
     const status = await checkForUpdate(true);
     expect(status.state).toBe("latest");
     expect(status.source).toBe("gitee");
+    expect(status.reason).toContain("仅确认到 Gitee");
     expect(calls).toEqual([GITEE_LATEST_API, GITHUB_LATEST_API]);
+  });
+
+  it("端到端：同版本且 GitHub 带 digest → 并进 Gitee 下载命令", async () => {
+    githubDigest = "e".repeat(64);
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.source).toBe("gitee");
+    expect(status.command).toContain("gitee.com/huaxudong/handscroll");
+    expect(status.command).toContain(`$h='${githubDigest}'`);
+  });
+
+  it("GitHub 版本更高但附件 404 → 回退 Gitee 并写明原因", async () => {
+    giteeTag = "v1.1.0";
+    githubTag = "v1.2.0";
+    missingAssets.add(assetUrl("github", "v1.2.0"));
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.source).toBe("gitee");
+    expect(status.remote).toBe("v1.1.0");
+    expect(status.reason).toContain("GitHub v1.2.0 安装包暂不可用");
+  });
+
+  it("Firefox 缺包且 GitHub 复核失败 → 保留适配中说明并拼接来源备注", async () => {
+    ua = FIREFOX_UA;
+    githubTag = null;
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.command).toBeNull();
+    expect(status.reason).toContain("Firefox");
+    expect(status.reason).toContain("仅确认到 Gitee");
   });
 
   it("Gitee 不可用、GitHub 有更新 → available", async () => {

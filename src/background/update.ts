@@ -21,7 +21,7 @@ import {
 } from "../shared/update";
 
 const STORAGE_KEY = "updateStatus";
-/** 单条 API 的超时。三级通道串行，最坏 6s + 3s + 6s，总有一个终态。 */
+/** 单条 API 的超时。含附件 HEAD 探测（4s）与复核（3s），串行最坏约 17s–22s，总有一个终态。 */
 const API_TIMEOUT_MS = 6000;
 /** 镜像有结论时的 GitHub 复核：权威源更高就采用；失败维持镜像结论。 */
 const PROBE_TIMEOUT_MS = 3000;
@@ -84,6 +84,11 @@ async function fetchRelease(
     const info = parseReleaseDto(await response.json(), source, browser);
     if (!info) throw new Error("Release 响应格式不对");
     return info;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("请求超时");
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -218,14 +223,17 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
       }
     }
 
-    // 2. GitHub：Gitee 有结论时是短超时复核，Gitee 不通时是正式兜底。
+    // 2. GitHub：Gitee 已给出有效结论（有可用包或已是最新）时用短超时复核；
+    //    Gitee 失败或附件 404 需走正式兜底时给足 API_TIMEOUT_MS。
+    const giteeHasConclusion =
+      giteeAvailable !== null || (gitee !== null && !isNewer(gitee.version, currentVersion()));
     let github: ReleaseInfo | null = null;
     let probeError: string | null = null;
     try {
       github = await fetchRelease(
         GITHUB_LATEST_API,
         "github",
-        gitee ? PROBE_TIMEOUT_MS : API_TIMEOUT_MS,
+        giteeHasConclusion ? PROBE_TIMEOUT_MS : API_TIMEOUT_MS,
         browser,
       );
     } catch (error) {
@@ -239,9 +247,12 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
         if ((await artifactReachable(preferred.info.assetUrl)) !== "missing") {
           return await finishAndSave(preferred.info, previous);
         }
-        gone.push(`GitHub ${preferred.info.version}`);
-        // 权威源更高但附件缺失：仍把镜像可用版本交给用户。
-        return await finishAndSave(giteeAvailable, previous);
+        // 权威源更高或更完整但附件缺失：仍把镜像可用版本交给用户并说明原因。
+        const fallback = finish(giteeAvailable, previous);
+        const note = `GitHub ${preferred.info.version} 安装包暂不可用，当前仅提供 Gitee ${giteeAvailable.version}`;
+        fallback.reason = fallback.reason ? `${fallback.reason}；${note}` : note;
+        await writeStatus(fallback);
+        return fallback;
       }
       const next = finish(preferred.info, previous);
       if (preferred.note && next.state === "available") {
@@ -279,7 +290,13 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
 
     // 至少一条 API 成功但都没发现更新 → 已是最新。
     const authoritative = gitee ?? github!;
-    return await finishAndSave(authoritative, previous);
+    const latest = finish(authoritative, previous);
+    if (gitee && !github && probeError) {
+      const note = `仅确认到 Gitee；GitHub 复核未完成：${probeError}`;
+      latest.reason = latest.reason ? `${latest.reason}；${note}` : note;
+    }
+    await writeStatus(latest);
+    return latest;
   } catch (error) {
     const next: UpdateStatus = {
       ...previous,
