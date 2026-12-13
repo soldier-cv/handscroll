@@ -2,6 +2,12 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。本仓库版本号同时写在 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致。
 
+## [Unreleased]
+
+### Fixed
+
+- 更新检查：Gitee 报可用新版本时限时复核 GitHub；同版本时把 GitHub digest 并进 Gitee 下载命令；发版附带 SHA256SUMS。
+
 ## v1.2.13 - 2026-12-04
 
 ### Changed

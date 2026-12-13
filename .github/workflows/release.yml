@@ -160,11 +160,21 @@ jobs:
           echo "body_file=$RUNNER_TEMP/release_body.md" >> "$GITHUB_OUTPUT"
           echo "gitee_body_file=$RUNNER_TEMP/gitee_body.md" >> "$GITHUB_OUTPUT"
 
+      - name: 生成 SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd .output
+          # 只汇总扩展 zip；旧客户端不读此文件，可安全增发。
+          sha256sum handscroll-*.zip | tee SHA256SUMS
+          test -s SHA256SUMS
+
       - name: 创建 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          files: .output/*.zip
+          files: |
+            .output/*.zip
+            .output/SHA256SUMS
           body_path: ${{ steps.notes.outputs.body_file }}
           generate_release_notes: false
           fail_on_unmatched_files: true

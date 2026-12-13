@@ -273,6 +273,51 @@ export function buildDownloadCommand(
   );
 }
 
+
+/**
+ * 镜像已给出高于本机的版本时，限时对照权威源：
+ * - 权威源更高 → 采用权威源；
+ * - 权威源同版本且带 digest、镜像没有 → 把摘要并进镜像下载命令（同一文件）；
+ * - 复核失败 → 维持镜像，并标明仅确认到的来源。
+ */
+export function preferAuthoritativeRelease(
+  mirror: ReleaseInfo,
+  authoritative: ReleaseInfo | null,
+  probeError: string | null = null,
+): { info: ReleaseInfo; note: string | null } {
+  if (authoritative && isNewer(authoritative.version, mirror.version)) {
+    return { info: authoritative, note: null };
+  }
+
+  let info = mirror;
+  if (
+    authoritative &&
+    compareVersions(authoritative.version, mirror.version) === 0 &&
+    !mirror.digest &&
+    authoritative.digest &&
+    authoritative.asset === mirror.asset
+  ) {
+    info = {
+      ...mirror,
+      digest: authoritative.digest,
+      command: buildDownloadCommand(
+        mirror.version,
+        mirror.source,
+        mirror.asset,
+        authoritative.digest,
+      ),
+    };
+  }
+
+  if (probeError) {
+    return {
+      info,
+      note: `仅确认到 Gitee；GitHub 复核未完成：${probeError}`,
+    };
+  }
+  return { info, note: null };
+}
+
 /** 校验 Release API 的 DTO；只读需要的字段，不采信响应里的任何 URL。 */
 export function parseReleaseDto(
   raw: unknown,

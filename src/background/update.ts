@@ -15,6 +15,7 @@ import {
   isNewer,
   parseReleaseDto,
   parseTagFromReleaseUrl,
+  preferAuthoritativeRelease,
   reconcileUpdateStatus,
   releaseAssetUrl,
 } from "../shared/update";
@@ -22,7 +23,7 @@ import {
 const STORAGE_KEY = "updateStatus";
 /** 单条 API 的超时。三级通道串行，最坏 6s + 3s + 6s，总有一个终态。 */
 const API_TIMEOUT_MS = 6000;
-/** 镜像说「已是最新」时的 GitHub 复核：只用来证伪，失败就维持原结论。 */
+/** 镜像有结论时的 GitHub 复核：权威源更高就采用；失败维持镜像结论。 */
 const PROBE_TIMEOUT_MS = 3000;
 /** 附件 HEAD 探测的超时：只用来发现「包已被清理」，不阻塞检查。 */
 const ASSET_TIMEOUT_MS = 4000;
@@ -172,8 +173,8 @@ async function finishAndSave(info: ReleaseInfo, previous: UpdateStatus): Promise
  * force=false 时 6 小时内复用缓存；force=true 是用户点「立即检查」。
  *
  * 渠道顺序照 feisuo：Gitee API → GitHub API → GitHub Releases 页面。
- * Gitee 是镜像且同步是 continue-on-error，所以它说「已是最新」时要用
- * GitHub 短超时复核；复核失败**维持**「已是最新」——拿不到证据不等于有更新。
+ * Gitee 是镜像且同步可能滞后，所以无论它报「有更新」还是「已是最新」，
+ * 都要用 GitHub 短超时复核；权威源更高就采用权威源，复核失败维持镜像结论并标明仅确认到的来源。
  * 拿到「有更新」还要验包：附件被清 / 只同步了 Release 没同步附件时，换另一条渠道。
  */
 export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
@@ -207,15 +208,19 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
     } catch {
       // 主通道不可用，降级 GitHub。
     }
+
+    let giteeAvailable: ReleaseInfo | null = null;
     if (gitee && isNewer(gitee.version, currentVersion())) {
       if ((await artifactReachable(gitee.assetUrl)) !== "missing") {
-        return await finishAndSave(gitee, previous);
+        giteeAvailable = gitee;
+      } else {
+        gone.push(`Gitee ${gitee.version}`);
       }
-      gone.push(`Gitee ${gitee.version}`);
     }
 
-    // 2. GitHub API：Gitee 说「已是最新」时是复核，Gitee 不通时是正式兜底。
+    // 2. GitHub：Gitee 有结论时是短超时复核，Gitee 不通时是正式兜底。
     let github: ReleaseInfo | null = null;
+    let probeError: string | null = null;
     try {
       github = await fetchRelease(
         GITHUB_LATEST_API,
@@ -223,9 +228,29 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
         gitee ? PROBE_TIMEOUT_MS : API_TIMEOUT_MS,
         browser,
       );
-    } catch {
-      // 两条 API 都不通时还有页面兜底。
+    } catch (error) {
+      probeError = error instanceof Error ? error.message : String(error);
     }
+
+    // 镜像已给出可用新版本：与「已是最新」对称，限时对照权威源。
+    if (giteeAvailable) {
+      const preferred = preferAuthoritativeRelease(giteeAvailable, github, probeError);
+      if (preferred.info !== giteeAvailable && preferred.info.source !== "gitee") {
+        if ((await artifactReachable(preferred.info.assetUrl)) !== "missing") {
+          return await finishAndSave(preferred.info, previous);
+        }
+        gone.push(`GitHub ${preferred.info.version}`);
+        // 权威源更高但附件缺失：仍把镜像可用版本交给用户。
+        return await finishAndSave(giteeAvailable, previous);
+      }
+      const next = finish(preferred.info, previous);
+      if (preferred.note && next.state === "available") {
+        next.reason = next.reason ? `${next.reason}；${preferred.note}` : preferred.note;
+      }
+      await writeStatus(next);
+      return next;
+    }
+
     if (github && isNewer(github.version, currentVersion())) {
       if ((await artifactReachable(github.assetUrl)) !== "missing") {
         return await finishAndSave(github, previous);

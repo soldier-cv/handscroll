@@ -16,6 +16,7 @@ import {
   parseTag,
   parseTagFromReleaseUrl,
   parseVersion,
+  preferAuthoritativeRelease,
   reconcileUpdateStatus,
   releaseAssetUrl,
   releasePageFor,
@@ -325,5 +326,52 @@ describe("浏览器判别与资产选择", () => {
     expect(info.browser).toBe("firefox");
     expect(info.command).not.toContain("evil.example.com");
     expect(info.command).toContain("handscroll-1.3.0-chrome.zip");
+  });
+});
+
+describe("preferAuthoritativeRelease", () => {
+  const base = (version: string, source: "gitee" | "github", digest: string | null = null) => {
+    const name = `handscroll-${version.replace(/^v/, "")}-chrome.zip`;
+    return {
+      version,
+      tag: version,
+      notes: "",
+      source,
+      browser: "chrome" as const,
+      mismatch: false,
+      asset: name,
+      assetUrl: releaseAssetUrl(version, source, name),
+      digest,
+      command: buildDownloadCommand(version, source, name, digest),
+      guide: releasePageFor(source),
+    };
+  };
+
+  it("权威源更高 → 采用权威源", () => {
+    const picked = preferAuthoritativeRelease(base("v1.1.0", "gitee"), base("v1.2.0", "github"));
+    expect(picked.info.version).toBe("v1.2.0");
+    expect(picked.info.source).toBe("github");
+    expect(picked.note).toBeNull();
+  });
+
+  it("复核失败 → 维持镜像并标明仅确认到的来源", () => {
+    const picked = preferAuthoritativeRelease(base("v1.1.0", "gitee"), null, "HTTP 503");
+    expect(picked.info.source).toBe("gitee");
+    expect(picked.info.version).toBe("v1.1.0");
+    expect(picked.note).toContain("仅确认到 Gitee");
+    expect(picked.note).toContain("HTTP 503");
+  });
+
+  it("同版本权威源带 digest → 并进镜像下载命令", () => {
+    const digest = "c".repeat(64);
+    const picked = preferAuthoritativeRelease(
+      base("v1.1.0", "gitee"),
+      base("v1.1.0", "github", digest),
+    );
+    expect(picked.info.source).toBe("gitee");
+    expect(picked.info.digest).toBe(digest);
+    expect(picked.info.command).toContain(`$h='${digest}'`);
+    expect(picked.info.command).toContain("gitee.com/huaxudong/handscroll");
+    expect(picked.note).toBeNull();
   });
 });

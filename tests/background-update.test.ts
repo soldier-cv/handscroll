@@ -110,13 +110,35 @@ describe("background.checkForUpdate", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("Gitee 有更高版本 → available，不打扰 GitHub", async () => {
+  it("Gitee 有更高版本且 GitHub 同版本 → available，来源仍是 gitee，会短超时复核", async () => {
     const status = await checkForUpdate(true);
     expect(status.state).toBe("available");
     expect(status.remote).toBe("v1.1.0");
     expect(status.source).toBe("gitee");
     expect(status.command).toContain("gitee.com/huaxudong/handscroll");
-    expect(calls).toEqual([GITEE_LATEST_API]);
+    expect(status.reason).toBeNull();
+    expect(calls).toEqual([GITEE_LATEST_API, GITHUB_LATEST_API]);
+  });
+
+  it("Gitee 高于本机但仍落后 GitHub → 采用权威源", async () => {
+    giteeTag = "v1.1.0";
+    githubTag = "v1.2.0";
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.remote).toBe("v1.2.0");
+    expect(status.source).toBe("github");
+    expect(status.command).toContain("github.com/soldier-cv/handscroll");
+    expect(calls).toEqual([GITEE_LATEST_API, GITHUB_LATEST_API]);
+  });
+
+  it("Gitee 有更新、GitHub 复核失败 → 维持 Gitee 并标明仅确认到的来源", async () => {
+    githubTag = null;
+    const status = await checkForUpdate(true);
+    expect(status.state).toBe("available");
+    expect(status.remote).toBe("v1.1.0");
+    expect(status.source).toBe("gitee");
+    expect(status.reason).toContain("仅确认到 Gitee");
+    expect(calls).toEqual([GITEE_LATEST_API, GITHUB_LATEST_API]);
   });
 
   it("Gitee 镜像落后 → 用 GitHub 复核纠正，来源标成 github", async () => {
@@ -245,16 +267,16 @@ describe("background.checkForUpdate", () => {
 
   it("6 小时内复用缓存，不重复发请求", async () => {
     await checkForUpdate(true);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     const cached = await checkForUpdate(false);
     expect(cached.state).toBe("available");
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it("force=true 穿透缓存", async () => {
     await checkForUpdate(true);
     await checkForUpdate(true);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
   });
 });
 
