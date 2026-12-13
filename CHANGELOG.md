@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## v1.2.14 - 2026-12-13
+
 ### Fixed
 
 - 更新检查：Gitee 报可用新版本或已是最新时均限时复核 GitHub，同版本时把 GitHub digest 并进 Gitee 下载命令，复核失败或权威源附件 404 时给出明确来源说明；发版附带 `SHA256SUMS` 并修正 `release.yml` 对 `## [Unreleased]` 变更记录的提取。
