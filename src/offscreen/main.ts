@@ -8,7 +8,7 @@
  */
 
 import { MSG, onMessages, send } from "../shared/messages";
-import type { RecStartPayload, RecStartedReply } from "../shared/messages";
+import type { RecStartPayload, RecStartedReply, StatusPayload } from "../shared/messages";
 import {
   appendChunk,
   clearChunks,
@@ -24,6 +24,7 @@ import { MP4_MIME } from "../shared/settings";
 
 let current: RecStartPayload | null = null;
 let activeItemId = "";
+let pendingPermission = false;
 let stream: MediaStream | null = null;
 let recorder: MediaRecorder | null = null;
 /** 内存里只留一小段缓冲，攒够 2 MB 就写进 IndexedDB。 */
@@ -265,6 +266,14 @@ async function finish(): Promise<void> {
   await release();
 }
 
+async function ownsStart(itemId: string): Promise<boolean> {
+  const status = await send<undefined, StatusPayload>(MSG.UI_STATUS).catch(() => null);
+  return (
+    status?.itemId === itemId &&
+    (status.state === "starting" || status.state === "countdown" || status.state === "recording")
+  );
+}
+
 /** 倒计时结束后才真正 start；中途停止 / 丢弃会作废旧 recorder。 */
 async function startWithCountdown(
   payload: RecStartPayload,
@@ -272,6 +281,11 @@ async function startWithCountdown(
 ): Promise<void> {
   const proceed = await runCountdown(payload);
   if (!proceed || discarded || current !== payload || recorder !== activeRecorder) return;
+  if (!(await ownsStart(payload.itemId))) {
+    if (current === payload) await release();
+    return;
+  }
+  if (discarded || current !== payload || recorder !== activeRecorder) return;
   startedAt = Date.now();
   pausedAt = 0;
   pausedMs = 0;
@@ -286,13 +300,19 @@ async function startWithCountdown(
 }
 
 async function start(payload: RecStartPayload): Promise<RecStartedReply> {
-  if (recorder || current) {
+  if (recorder || current || pendingPermission) {
     return { started: false, reason: "已有录制在进行" };
   }
+  pendingPermission = true;
   try {
     mimeType = pickMimeType(payload.format);
     const acquired = await acquireStream(payload);
     stream = acquired.stream;
+    // 浏览器许可弹窗可能晚于原页关闭；失效的请求不能开始录制。
+    if (!(await ownsStart(payload.itemId))) {
+      await release();
+      return { started: false, reason: "录制已取消" };
+    }
     current = payload;
     activeItemId = payload.itemId;
     buffer = [];
@@ -344,6 +364,8 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
     await clearChunks(payload.itemId).catch(() => {});
     await release();
     return { started: false, reason: String(error) };
+  } finally {
+    pendingPermission = false;
   }
 }
 
@@ -381,6 +403,8 @@ onMessages(["rec:"], async (msg) => {
       }
       return { ok: true };
     case MSG.REC_DISCARD:
+      if (!current || current.itemId !== (msg.payload as { itemId?: string })?.itemId)
+        return { ok: false };
       discarded = true;
       stop();
       return { ok: true };

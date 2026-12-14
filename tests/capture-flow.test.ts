@@ -112,6 +112,33 @@ describe("框选确认与任务互斥", () => {
     );
     expect(captureRegion(doc, 1600, 1200, 200)).toEqual(region);
   });
+  it.each([true, false])("旧录制请求返回 started=%s 不会重置新任务", async (started) => {
+    let resolve!: (reply: { ok: boolean; started: boolean }) => void;
+    const delayed = new Promise<{ ok: boolean; started: boolean }>((done) => {
+      resolve = done;
+    });
+    send.mockImplementation(async (msg) =>
+      msg.type === MSG.REC_START ? delayed : { ok: true, started: true },
+    );
+    const initial = startTask("record", "screen");
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: MSG.REC_START })),
+    );
+    const oldId = session.itemId;
+    resetSession();
+    await startTask("capture", "region");
+    const newId = session.selectionId;
+    resolve({ ok: started, started });
+    expect(await initial).toEqual({ started: false, reason: "录制已取消" });
+    expect(session.state).toBe("selecting");
+    expect(session.selectionId).toBe(newId);
+    const discards = send.mock.calls.filter(([msg]) => msg.type === MSG.REC_DISCARD);
+    expect(discards).toEqual(
+      started ? [[{ type: MSG.REC_DISCARD, payload: { itemId: oldId } }]] : [],
+    );
+    send.mockImplementation(async () => ({ ok: true, started: true }));
+  });
+
   it("框选消息未送达后释放互斥锁", async () => {
     toTab
       .mockResolvedValueOnce({ ok: true, started: true })

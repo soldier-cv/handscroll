@@ -29,8 +29,7 @@ export async function ensureOffscreen(): Promise<boolean> {
       justification: "在本机持有标签页 / 屏幕的 MediaStream 并录制成本地文件，不上传任何内容",
     });
     return true;
-  } catch (error) {
-    await fail(`无法创建录制后台：${String(error)}`);
+  } catch {
     return false;
   }
 }
@@ -42,34 +41,36 @@ export async function beginRecord(
   rect: Rect | null,
   dpr: number,
 ): Promise<{ started: boolean; reason?: string }> {
+  const itemId = makeId();
+  session.tabId = tabId;
+  session.itemId = itemId;
+  const current = () => session.itemId === itemId;
+  const cancelled = { started: false, reason: "录制已取消" };
+  const rejectStart = async (reason: string) => {
+    if (!current()) return cancelled;
+    resetSession();
+    await fail(reason);
+    return { started: false, reason };
+  };
   const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab) {
-    await fail("标签页已经关闭，请重新开始");
-    resetSession();
-    await broadcast();
-    return { started: false, reason: "标签页已经关闭" };
-  }
-
-  const settings = await loadSettings();
-  if (!(await ensureOffscreen())) {
-    resetSession();
-    await fail("录制后台不可用，请重新加载扩展");
-    return { started: false, reason: "录制后台不可用" };
-  }
+  if (!tab) return rejectStart("标签页已经关闭，请重新开始");
+  if (!current()) return cancelled;
+  const settings = await loadSettings().catch(() => null);
+  if (!settings) return rejectStart("无法读取录制设置，请重试");
+  if (!current()) return cancelled;
+  if (!(await ensureOffscreen())) return rejectStart("录制后台不可用，请重新加载扩展");
+  if (!current()) return cancelled;
 
   let streamId: string | null = null;
   if (source === "tab" || source === "region") {
     try {
       streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
     } catch (error) {
-      await fail(`拿不到标签页画面：${String(error)}`);
-      resetSession();
-      await broadcast();
-      return { started: false, reason: "拿不到标签页画面" };
+      return rejectStart(`拿不到标签页画面：${String(error)}`);
     }
   }
+  if (!current()) return cancelled;
 
-  const itemId = makeId();
   const payload: RecStartPayload = {
     itemId,
     source,
@@ -96,14 +97,16 @@ export async function beginRecord(
   session.selectionId = null;
   await broadcast();
 
-  const reply = await send<RecStartPayload, RecStartedReply>(MSG.REC_START, payload);
-  if (!reply?.started) {
-    session.elapsedMs = 0;
-    resetSession();
-    await fail(reply?.reason ?? "录制没能开始");
-    return { started: false, reason: reply?.reason ?? "录制没能开始" };
+  if (!current()) return cancelled;
+  const reply = await send<RecStartPayload, RecStartedReply>(MSG.REC_START, payload).catch(
+    () => null,
+  );
+  if (!current()) {
+    // 原页已关闭。旧回复不能覆写下一次任务，只能清理自己的资源。
+    if (reply?.started) await send(MSG.REC_DISCARD, { itemId }).catch(() => {});
+    return cancelled;
   }
-  if (session.itemId !== itemId) return { started: false, reason: "录制已取消" };
+  if (!reply?.started) return rejectStart(reply?.reason ?? "录制没能开始");
   const plan = resolveAudioPlan(source, settings.audio);
   const sourceLabel = source === "screen" ? "整屏" : source === "region" ? "框选" : "标签页";
   const note = [
@@ -205,7 +208,7 @@ export async function resumeRecord(): Promise<void> {
 
 export async function discardRecord(): Promise<void> {
   session.state = "saving";
-  await send(MSG.REC_DISCARD);
+  await send(MSG.REC_DISCARD, { itemId: session.itemId });
   if (session.tabId !== null) {
     await sendToTab(session.tabId, MSG.PAGE_HUD, { kind: "record", state: "done", elapsedMs: 0 });
   }
