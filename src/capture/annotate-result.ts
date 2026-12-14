@@ -303,20 +303,25 @@ export class ResultAnnotator {
     if (!this.hasAnnotations()) return blobs;
     const result: Blob[] = [];
     for (let index = 0; index < blobs.length; index += 1) {
-      const bitmap = await createImageBitmap(blobs[index]!);
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        bitmap.close();
-        result.push(blobs[index]!);
+      const blob = blobs[index]!;
+      const annotations = this.states[index] ?? [];
+      if (!annotations.length) {
+        result.push(blob);
         continue;
       }
-      ctx.drawImage(bitmap, 0, 0);
-      drawAnnotations(ctx, this.states[index] ?? [], this.scale);
-      result.push(await canvasToBlob(canvas));
-      bitmap.close();
+      const bitmap = await createImageBitmap(blob);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("无法创建标注导出画布");
+        ctx.drawImage(bitmap, 0, 0);
+        drawAnnotations(ctx, annotations, this.scale);
+        result.push(await canvasToBlob(canvas));
+      } finally {
+        bitmap.close();
+      }
     }
     return result;
   }

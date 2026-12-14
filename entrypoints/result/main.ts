@@ -4,6 +4,7 @@ import { MSG, send } from "../../src/shared/messages";
 import { deleteItem, downloadBlob, getItem, listItems, renameItem } from "../../src/shared/db";
 import { captureConfig, loadSettings } from "../../src/shared/settings";
 import { formatBytes, formatDuration } from "../../src/capture/geometry";
+import { cropPixels, type PreviewCrop } from "../../src/capture/crop-rect";
 import { renderLongImage } from "../../src/capture/stitch";
 import { ResultAnnotator } from "../../src/capture/annotate-result";
 import { canExportGif, encodeGif } from "../../src/capture/gif";
@@ -527,7 +528,7 @@ let images: StageImage[] = [];
 let scale = 1;
 let cropMode = false;
 let cropCleanup: (() => void) | null = null;
-let cropRectReader: () => { x: number; y: number; w: number; h: number } | null = () => null;
+let cropRectReader: () => PreviewCrop | null = () => null;
 
 function viewer(): HTMLDivElement {
   return $("viewer");
@@ -567,6 +568,20 @@ function fit(): void {
   applyScale();
 }
 
+function retryInstructions(item: StoredItem): string {
+  const open = "回到原网页，点击工具栏中的长卷图标";
+  if (item.region || item.source === "region") {
+    const action = item.kind === "image" ? "截到页底" : "录制框内";
+    return `${open}，选择「框选」→「开始框选」。拖出选区后点「${action}」。`;
+  }
+  if (item.kind === "image") return `${open}，选择「整页」→「长截图」。`;
+  if (item.source === "screen")
+    return `先确认长卷「设置」→「录制」中的「默认来源」为「屏幕」。${open}，选择「整页」→「录制」，再从系统弹窗中选择要录制的画面。`;
+  if (item.source === "tab")
+    return `${open}，选择「整页」，确认显示「本标签页」再点「录制」。若显示「系统选择画面」，请先在「设置」→「录制」中把「默认来源」改为「标签页」。`;
+  return `${open}，选择「整页」，确认录制来源后点「录制」。`;
+}
+
 function buildDetailHeadActions(item: StoredItem): void {
   $("back").hidden = false;
   const headActions = $("headActions");
@@ -578,8 +593,7 @@ function buildDetailHeadActions(item: StoredItem): void {
   help.addEventListener("click", () => {
     const dialog = $<HTMLDialogElement>("confirmDialog");
     $("dialogTitle").textContent = help.textContent!;
-    $("dialogBody").textContent =
-      `回到原网页，点击浏览器工具栏中的长卷图标，${item.region || item.source === "region" ? "选择「框选」，" : ""}再点「${item.kind === "image" ? "长截图" : "录制"}」。`;
+    $("dialogBody").textContent = retryInstructions(item);
     $("dialogCancel").textContent = "知道了";
     $("dialogConfirm").hidden = true;
     dialog.addEventListener(
@@ -644,13 +658,16 @@ async function buildStage(): Promise<void> {
 function paintCrop(
   box: HTMLElement,
   label: HTMLElement,
-  rect: { x: number; y: number; w: number; h: number },
+  rect: PreviewCrop,
+  layer: HTMLElement,
+  image: StageImage,
 ): void {
   box.style.left = `${rect.x}px`;
   box.style.top = `${rect.y}px`;
   box.style.width = `${rect.w}px`;
   box.style.height = `${rect.h}px`;
-  label.textContent = `${Math.round(rect.w / scale)} × ${Math.round(rect.h / scale)}`;
+  const pixels = cropPixels(rect, layer.getBoundingClientRect(), image.nw, image.nh);
+  label.textContent = pixels ? `${pixels.width} × ${pixels.height}` : "";
 }
 
 function beginAnnotation(): void {
@@ -692,7 +709,7 @@ function beginCrop(): void {
   first.wrap.append(layer);
 
   let start: { x: number; y: number } | null = null;
-  let rect: { x: number; y: number; w: number; h: number } | null = null;
+  let rect: PreviewCrop | null = null;
 
   const local = (event: PointerEvent) => {
     const bounds = layer.getBoundingClientRect();
@@ -704,10 +721,11 @@ function beginCrop(): void {
   const onDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    layer.setPointerCapture(event.pointerId);
     start = local(event);
     rect = { x: start.x, y: start.y, w: 0, h: 0 };
     box.classList.add("on");
-    paintCrop(box, label, rect);
+    paintCrop(box, label, rect, layer, first);
   };
   const onMove = (event: PointerEvent) => {
     if (!start) return;
@@ -719,7 +737,7 @@ function beginCrop(): void {
       w: Math.abs(point.x - start.x),
       h: Math.abs(point.y - start.y),
     };
-    paintCrop(box, label, rect);
+    paintCrop(box, label, rect, layer, first);
   };
   const onUp = () => {
     start = null;
@@ -733,6 +751,7 @@ function beginCrop(): void {
   layer.addEventListener("pointerdown", onDown);
   layer.addEventListener("pointermove", onMove);
   layer.addEventListener("pointerup", onUp);
+  layer.addEventListener("pointercancel", onUp);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("keydown", onKey, true);
 
@@ -740,6 +759,7 @@ function beginCrop(): void {
     layer.removeEventListener("pointerdown", onDown);
     layer.removeEventListener("pointermove", onMove);
     layer.removeEventListener("pointerup", onUp);
+    layer.removeEventListener("pointercancel", onUp);
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("keydown", onKey, true);
     layer.remove();
@@ -755,34 +775,31 @@ async function applyCrop(): Promise<void> {
     notice("先在长图上拖一个框再裁剪");
     return;
   }
+  const layer = images[0]?.wrap.querySelector(".crop-layer");
+  if (!cropMode || !layer || output.length !== 1) return;
+  const bounds = layer.getBoundingClientRect();
   const bitmap = await createImageBitmap(output[0]!);
-  const sx = rect.x / scale;
-  const sy = rect.y / scale;
-  const sw = Math.max(1, Math.round(rect.w / scale));
-  const sh = Math.max(1, Math.round(rect.h / scale));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.min(sw, bitmap.width);
-  canvas.height = Math.min(sh, bitmap.height);
-  const context = canvas.getContext("2d");
-  if (!context) {
+  try {
+    const pixels = cropPixels(rect, bounds, bitmap.width, bitmap.height);
+    if (!pixels) {
+      notice("选区无效，请重新框选");
+      return;
+    }
+    const { x, y, width, height } = pixels;
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("无法创建裁剪画布");
+    context.drawImage(bitmap, x, y, width, height, 0, 0, width, height);
+  } finally {
     bitmap.close();
-    return;
   }
-  context.drawImage(
-    bitmap,
-    clamp(sx, 0, bitmap.width),
-    clamp(sy, 0, bitmap.height),
-    canvas.width,
-    canvas.height,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  bitmap.close();
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("裁剪失败"))), "image/png"),
   );
+  // 编码过程中切换选区或取消时，不让旧结果覆盖新操作。
+  if (!cropMode || !layer.isConnected || rect !== cropRectReader()) return;
   output = [blob];
   cropMode = false;
   cropCleanup?.();
@@ -822,7 +839,12 @@ function buildToolbar(): void {
     actions.className = "result-actions";
     actions.append(
       toolButton("取消", "cancel", endCrop, { outlined: true }),
-      toolButton("应用裁剪", "check", () => void applyCrop(), { solid: true }),
+      toolButton(
+        "应用裁剪",
+        "check",
+        () => void applyCrop().catch(() => notice("裁剪失败，请重试")),
+        { solid: true },
+      ),
     );
     toolbar.append(hint, spacer, actions);
     updateZoomLabel();
