@@ -3,6 +3,7 @@ import type {
   CaptureDonePayload,
   CaptureProgressPayload,
   CountdownPayload,
+  PageSelectRegionPayload,
   RecordDonePayload,
   RecordErrorPayload,
   RegionResultPayload,
@@ -45,6 +46,8 @@ export function bootstrapBackground(): void {
         const payload = (msg.payload ?? {}) as UiRecordPayload;
         return startTask("record", payload.source ?? "tab");
       }
+      case MSG.UI_SELECT_REGION:
+        return startTask("select", "region");
       case MSG.UI_STOP:
         await stopRecord();
         return { ok: true };
@@ -183,7 +186,7 @@ async function abortStart(reason: string): Promise<Started> {
 
 /** 在第一次 await 前占用任务，避免两个弹窗同时通过空闲判断。 */
 export async function startTask(
-  mode: "capture" | "record",
+  mode: "capture" | "record" | "select",
   source: RecordSource,
 ): Promise<Started> {
   if (session.state !== "idle") return { started: false, reason: "已有进行中的任务" };
@@ -195,16 +198,16 @@ export async function startTask(
       return abortStart("此页无法采集，请到普通网页点击长卷图标");
     if (!(await ensureInjected(tab.id)))
       return abortStart("此页不允许采集，请刷新或换到普通网页重试");
-    if (source === "region") {
+    if (mode === "select" || source === "region") {
       const requestId = makeId();
       session.selectionId = requestId;
       session.state = "selecting";
       session.tabId = tab.id;
       await broadcast();
-      const reply = await sendToTab<{ mode: typeof mode; requestId: string }, { ok: boolean }>(
+      const reply = await sendToTab<PageSelectRegionPayload, { ok: boolean }>(
         tab.id,
         MSG.PAGE_SELECT_REGION,
-        { mode, requestId },
+        { mode: mode === "record" ? "record" : "capture", requestId },
       );
       if (!reply?.ok && session.selectionId === requestId)
         return abortStart("无法进入框选，请刷新网页后重试");

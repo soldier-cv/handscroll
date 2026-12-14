@@ -26,6 +26,7 @@ import type {
 export const MSG = {
   UI_CAPTURE: "ui:capture",
   UI_RECORD: "ui:record",
+  UI_SELECT_REGION: "ui:selectRegion",
   UI_STOP: "ui:stop",
   UI_PAUSE: "ui:pause",
   UI_RESUME: "ui:resume",

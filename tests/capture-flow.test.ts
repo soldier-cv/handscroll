@@ -55,6 +55,25 @@ describe("框选确认与任务互斥", () => {
     expect(b.started).toBe(false);
     expect(toTab.mock.calls.filter(([, m]) => m.type === MSG.PAGE_SELECT_REGION)).toHaveLength(1);
   });
+  it("单一入口只启动框选，确认前既不截图也不录制", async () => {
+    expect((await startTask("select", "region")).started).toBe(true);
+    expect(session.state).toBe("selecting");
+    expect(toTab).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({
+        type: MSG.PAGE_SELECT_REGION,
+        payload: { mode: "capture", requestId: session.selectionId },
+      }),
+    );
+    expect(toTab.mock.calls.some(([, msg]) => msg.type === MSG.PAGE_START_CAPTURE)).toBe(false);
+    expect(send.mock.calls.some(([msg]) => msg.type === MSG.REC_START)).toBe(false);
+    const result = await continueAfterRegion(
+      { requestId: session.selectionId!, mode: "record", rect, dpr: 1 },
+      5,
+    );
+    expect(result.ok).toBe(true);
+    expect(send.mock.calls.filter(([msg]) => msg.type === MSG.REC_START)).toHaveLength(1);
+  });
   it("取消后拒绝上次的回调，也拒绝其他标签页的回调", async () => {
     await startTask("record", "region");
     const old = { mode: "record" as const, requestId: session.selectionId!, rect: null, dpr: 1 };

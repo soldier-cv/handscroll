@@ -56,12 +56,12 @@ export class Overlay {
           <button class="hs-btn" data-part="reuse" hidden>沿用上次选区</button></div>
         <div class="hs-choices" data-part="choices" hidden>
           <div class="hs-options">
-            <button class="hs-btn" data-part="capture" aria-describedby="hs-scope">长截图</button>
-            <button class="hs-btn" data-part="record" aria-describedby="hs-scope">录制</button>
+            <button class="hs-btn" data-part="capture" aria-describedby="hs-scope">截到页底</button>
+            <button class="hs-btn" data-part="record" aria-describedby="hs-scope">录制框内</button>
             <button class="hs-btn" data-part="reselect">重选</button>
             <button class="hs-btn" data-part="exit">取消 <span class="hs-meta">Esc</span></button>
           </div>
-          <div id="hs-scope">长截图从框顶到页底，录制只取框内</div>
+          <div id="hs-scope">长图从框顶向下，录像不会录到框外</div>
           <div class="hs-meta">方向键移动 · Alt + 方向键调整大小</div>
         </div>
       </div>

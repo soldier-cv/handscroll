@@ -22,10 +22,13 @@ let starting = false;
 let discardArmed = false;
 let discardTimer: number | null = null;
 
+function fullRecordSource(): "tab" | "screen" {
+  return settings.recordSource === "screen" ? "screen" : "tab";
+}
+
 function describeRecord(): string {
-  const source = mode === "region" ? "region" : settings.recordSource;
+  const source = fullRecordSource();
   const audioLabel = resolveAudioPlan(source, settings.audio).label;
-  if (source === "region") return `框选后确认，只录框内 · ${audioLabel}`;
   if (source === "screen") return `系统选择画面，悬浮条会入镜 · ${audioLabel}`;
   const sourceLabel = "本标签页";
   return `${sourceLabel} · ${audioLabel}`;
@@ -39,10 +42,10 @@ function setScope(next: "full" | "region"): void {
     button.classList.toggle("on", on);
     button.setAttribute("aria-checked", String(on));
   }
-  $("captureTitle").textContent = mode === "full" ? "长截图" : "框选长截图";
-  $("captureDesc").textContent =
-    mode === "full" ? "自动滚到底，拼成一张" : "从框顶截到页底，框好后可改录制";
-  $("recordTitle").textContent = mode === "full" ? "录制" : "框选录制";
+  const region = mode === "region";
+  $("doCapture").hidden = region;
+  $("doRecord").hidden = region;
+  $("doSelect").hidden = !region;
   $("recordDesc").textContent = describeRecord();
 }
 
@@ -227,22 +230,23 @@ function showNotice(message: string): void {
   notice.textContent = message;
 }
 
-async function start(action: "capture" | "record"): Promise<void> {
-  if (starting || status?.state !== "idle") return;
+async function start(action: "capture" | "record" | "select"): Promise<void> {
+  if (starting || status?.state !== "idle" || (action === "select") !== (mode === "region")) return;
   starting = true;
   const controls = document.querySelectorAll<HTMLButtonElement>("#scope button,.action");
-  for (const button of controls) button.disabled = true;
+  const button = $(
+    action === "select" ? "doSelect" : action === "capture" ? "doCapture" : "doRecord",
+  );
+  for (const control of controls) control.disabled = true;
   $("notice").hidden = true;
   try {
+    type Reply = { started: boolean; reason?: string };
     const reply =
-      action === "capture"
-        ? await send<{ mode: "full" | "region" }, { started: boolean; reason?: string }>(
-            MSG.UI_CAPTURE,
-            { mode },
-          )
-        : await send<{ source: string }, { started: boolean; reason?: string }>(MSG.UI_RECORD, {
-            source: mode === "region" ? "region" : settings.recordSource,
-          });
+      action === "select"
+        ? await send<undefined, Reply>(MSG.UI_SELECT_REGION)
+        : action === "capture"
+          ? await send<{ mode: "full" }, Reply>(MSG.UI_CAPTURE, { mode: "full" })
+          : await send<{ source: string }, Reply>(MSG.UI_RECORD, { source: fullRecordSource() });
     if (!reply?.started) {
       showNotice(reply?.reason ?? "没有开始，请再试一次");
       return;
@@ -252,15 +256,15 @@ async function start(action: "capture" | "record"): Promise<void> {
     showNotice("后台未响应，请重新打开长卷");
   } finally {
     starting = false;
-    for (const button of controls) button.disabled = false;
-    if (status?.state === "idle") $(action === "capture" ? "doCapture" : "doRecord").focus();
+    for (const control of controls) control.disabled = false;
+    if (status?.state === "idle") button.focus();
   }
 }
 
 async function init(): Promise<void> {
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
   settings = await loadSettings().catch(() => DEFAULT_SETTINGS);
-  setScope("full");
+  setScope(settings.recordSource === "region" ? "region" : "full");
   bindChoices($("scope"));
   $("stopTask").addEventListener("click", async () => {
     if (status?.state !== "capturing" && status?.state !== "countdown") return;
@@ -283,6 +287,7 @@ async function init(): Promise<void> {
   }
   $("doCapture").addEventListener("click", () => void start("capture"));
   $("doRecord").addEventListener("click", () => void start("record"));
+  $("doSelect").addEventListener("click", () => void start("select"));
   $("settings").addEventListener("click", () => void send(MSG.UI_OPEN_OPTIONS));
   $("seeAll").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("result.html?list=1") });
