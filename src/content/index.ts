@@ -6,7 +6,6 @@ import type {
   PageStartCapturePayload,
   RegionResultPayload,
 } from "../shared/messages";
-import type { Rect } from "../shared/types";
 import { Overlay } from "./overlay";
 import { startCapture, toDocumentRect, type CaptureSession } from "./session";
 
@@ -58,7 +57,6 @@ export function bootstrapInjected(): void {
   overlay.mount({
     onCancel: () => {
       session?.cancel();
-      void send(MSG.UI_DISCARD);
     },
     onStop: () => void send(MSG.UI_STOP),
     onPause: () => void send(MSG.UI_PAUSE),
@@ -83,18 +81,28 @@ export function bootstrapInjected(): void {
         return { ok: true };
       case MSG.PAGE_SELECT_REGION: {
         const payload = msg.payload as PageSelectRegionPayload;
-        hudNote = payload.mode === "record" ? "框选录制" : "框选长截图";
-        const selected = await overlay.selectRegion();
-        // 长截图的框要转成文档坐标（后面会滚动）；框选录制录的是当前视口，保持视口坐标
-        const rect: Rect | null =
-          selected && payload.mode === "capture" ? toDocumentRect(selected) : selected;
-        const result: RegionResultPayload = {
-          mode: payload.mode,
-          rect,
-          dpr: window.devicePixelRatio || 1,
-        };
-        // 用独立消息把结果送回 background，别把 sendResponse 挂在整个拖拽过程上
-        void send(MSG.BG_REGION_RESULT, result);
+        // 立即应答开启框选，用户确认的动作才决定坐标系。
+        const keepAlive = window.setInterval(() => void send(MSG.UI_STATUS), 20000);
+        void overlay.selectRegion(payload.mode).then(async (selected) => {
+          window.clearInterval(keepAlive);
+          const mode = selected?.mode ?? payload.mode;
+          const result: RegionResultPayload = {
+            requestId: payload.requestId,
+            mode,
+            rect: selected
+              ? mode === "capture"
+                ? toDocumentRect(selected.rect)
+                : selected.rect
+              : null,
+            dpr: window.devicePixelRatio || 1,
+          };
+          const response = await send<RegionResultPayload, { ok: boolean; reason?: string }>(
+            MSG.BG_REGION_RESULT,
+            result,
+          );
+          if (selected && !response?.ok)
+            overlay.showMessage(response?.reason ?? "框选已失效，请从工具栏重新开始");
+        });
         return { ok: true };
       }
       case MSG.PAGE_START_CAPTURE: {
@@ -132,14 +140,16 @@ export function bootstrapInjected(): void {
           overlay.resetAnnotations();
           overlay.showCountdown(null);
           clearHud();
+          if (payload.state === "error" && payload.note) overlay.showMessage(payload.note);
           return { ok: true };
         }
         if (typeof payload.showClicks === "boolean") showClicks = payload.showClicks;
         if (payload.state === "paused") {
-          accumulatedMs = elapsed();
+          accumulatedMs = payload.elapsedMs ?? elapsed();
           runningSince = 0;
           hudState = "paused";
         } else {
+          accumulatedMs = payload.elapsedMs ?? 0;
           runningSince = performance.now();
           hudState = "running";
         }

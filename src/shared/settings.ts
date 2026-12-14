@@ -90,11 +90,26 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 /** 点选即生效：没有保存按钮，写进去就广播。 */
-export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-  const current = await loadSettings();
-  const next = mergeSettings(current, patch);
-  await chrome.storage.local.set({ [STORAGE_KEY]: next });
-  return next;
+export function shortensRetention(current: number, next: number): boolean {
+  return next > 0 && (current === 0 || next < current);
+}
+
+/** Web Locks 同时覆盖滑杆连写和多个设置标签页，确认基于锁内最新值。 */
+export async function saveSettings(
+  patch: Partial<Settings>,
+  confirmCleanup?: (days: number) => boolean,
+): Promise<Settings> {
+  return navigator.locks.request("handscroll-settings", async () => {
+    const current = await loadSettings();
+    const next = mergeSettings(current, patch);
+    if (
+      shortensRetention(current.retentionDays, next.retentionDays) &&
+      !confirmCleanup?.(next.retentionDays)
+    )
+      return current;
+    await chrome.storage.local.set({ [STORAGE_KEY]: next });
+    return next;
+  });
 }
 
 export function captureConfig(settings: Settings): { settleMs: number; overlapPx: number } {

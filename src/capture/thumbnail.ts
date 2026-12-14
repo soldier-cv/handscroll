@@ -6,6 +6,8 @@
  * 任何一步失败都返回 null，由调用方回退到文字占位，不阻塞结果落库。
  */
 
+import type { Rect } from "../shared/types";
+
 export const THUMB_MAX_EDGE = 320;
 
 function scaledSize(width: number, height: number): { w: number; h: number } {
@@ -39,12 +41,14 @@ async function encode(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<Blob
 }
 
 /** 从长图首帧生成缩略图。Service Worker 可直接调用。 */
-export async function imageThumb(blob: Blob): Promise<Blob | null> {
+export async function imageThumb(blob: Blob, crop?: Rect): Promise<Blob | null> {
   if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined")
     return null;
   let bitmap: ImageBitmap | undefined;
   try {
-    bitmap = await createImageBitmap(blob);
+    bitmap = crop
+      ? await createImageBitmap(blob, crop.x, crop.y, crop.width, crop.height)
+      : await createImageBitmap(blob);
     const { w, h } = scaledSize(bitmap.width, bitmap.height);
     const canvas = new OffscreenCanvas(w, h);
     const context = canvas.getContext("2d");

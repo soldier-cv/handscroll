@@ -178,3 +178,48 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** 文档中的框顶与能滚到的最远位置是两个量，后者只限制滚动计划。 */
+export function captureRegion(
+  rect: Rect,
+  docHeight: number,
+  viewportWidth: number,
+  scrollX: number,
+): Rect {
+  const x = clamp(Math.round(rect.x - scrollX), 0, viewportWidth - 1);
+  const y = clamp(rect.y, 0, docHeight - 1);
+  return { x, y, width: Math.min(rect.width, viewportWidth - x), height: docHeight - y };
+}
+
+/** 拼图和结果元数据共用同一设备像素范围，提前停止时只算已抓到的高度。 */
+export function outputBounds(
+  layout: Pick<StitchLayout, "width" | "height">,
+  region: Rect | null,
+  dpr: number,
+): Rect {
+  if (!region) return { x: 0, y: 0, width: layout.width, height: layout.height };
+  const x = Math.max(0, Math.round(region.x * dpr));
+  const y = Math.max(0, Math.round(region.y * dpr));
+  return {
+    x,
+    y,
+    width: Math.max(0, Math.min(layout.width - x, Math.round(region.width * dpr))),
+    height: Math.max(0, Math.min(layout.height - y, Math.round(region.height * dpr))),
+  };
+}
+
+/** 只从框内取缩略图，首帧与选区没有交集时回退到图标。 */
+export function thumbnailBounds(region: Rect, frame: FrameMeta): Rect | null {
+  const { dpr } = frame;
+  const x = Math.max(0, Math.ceil(region.x * dpr));
+  const y = Math.max(0, Math.ceil((region.y - frame.docY) * dpr));
+  const width = Math.min(frame.width, Math.floor((region.x + region.width) * dpr)) - x;
+  const height =
+    Math.min(frame.height, Math.floor((region.y + region.height - frame.docY) * dpr)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+export function progressPercent(done: number, total: number): number {
+  if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return 0;
+  return clamp(Math.round((done / total) * 100), 0, 100);
+}

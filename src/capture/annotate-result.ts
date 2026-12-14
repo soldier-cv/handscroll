@@ -59,6 +59,8 @@ export class ResultAnnotator {
 
   setImages(images: HTMLImageElement[], scale: number): void {
     this.deactivate();
+    for (const canvas of this.canvases) canvas.remove();
+    this.canvases = [];
     this.images = images;
     this.scale = scale;
     this.states = images.map(() => []);
@@ -81,6 +83,11 @@ export class ResultAnnotator {
   activate(): void {
     if (this.images.length === 0 || this.active) return;
     this.active = true;
+    for (const canvas of this.canvases) canvas.remove();
+    this.canvases = [];
+    const onKey = (event: KeyboardEvent) => this.onKey(event);
+    window.addEventListener("keydown", onKey, true);
+    this.cleanups.push(() => window.removeEventListener("keydown", onKey, true));
     for (let index = 0; index < this.images.length; index += 1) {
       this.attachCanvas(index);
     }
@@ -91,8 +98,12 @@ export class ResultAnnotator {
     this.commitText();
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
-    for (const canvas of this.canvases) canvas.remove();
-    this.canvases = [];
+    this.draft = null;
+    // 完成后保留只读画布，预览与最终合成结果一致。
+    this.canvases.forEach((canvas, index) => {
+      this.drawCanvas(index);
+      canvas.style.pointerEvents = "none";
+    });
     this.active = false;
     this.onChange();
   }
@@ -156,17 +167,14 @@ export class ResultAnnotator {
       this.drawCanvas(index);
       this.onChange();
     };
-    const onKey = (event: KeyboardEvent) => this.onKey(event);
 
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
-    window.addEventListener("keydown", onKey, true);
     this.cleanups.push(() => {
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
-      window.removeEventListener("keydown", onKey, true);
     });
   }
 

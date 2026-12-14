@@ -22,9 +22,9 @@
         </button>
       </header>
 
-      <p class="warn" id="notice" hidden></p>
+      <p class="warn" id="notice" role="alert" hidden></p>
 
-      <section id="idleView">
+      <section id="idleView" hidden>
         <div class="segmented" id="scope" role="radiogroup" aria-label="范围">
           <button type="button" role="radio" data-mode="full" class="on" aria-checked="true">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -33,7 +33,7 @@
             </svg>
             <span>整页</span>
           </button>
-          <button type="button" role="radio" data-mode="region" aria-checked="false">
+          <button type="button" role="radio" data-mode="region" tabindex="-1" aria-checked="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"
@@ -89,20 +89,29 @@
         </div>
       </section>
 
+      <section class="status-card" id="taskView">
+        <div class="status-head" role="status">
+          <span id="taskTitle">正在读取状态…</span>
+          <span class="time" id="taskCount"></span>
+        </div>
+        <progress id="taskProgress" max="100" aria-label="长截图进度" hidden></progress>
+        <div class="status-note" id="taskNote" hidden></div>
+        <button class="btn" id="stopTask" type="button" hidden>停止并保留已截部分</button>
+      </section>
+
       <section id="recordView" class="status-card" hidden>
         <div class="status-head">
           <span class="rec-dot" id="recDot"></span>
-          <span id="recordState">录制中</span>
+          <span id="recordState" role="status">录制中</span>
           <span class="time" id="recordTime">00:00</span>
         </div>
-        <div class="status-note" id="recordNote">切到别的标签或最小化窗口都不会中断</div>
+        <div class="status-note" id="recordNote"></div>
         <div class="row-actions">
           <button class="btn" id="pauseBtn" type="button">暂停</button>
           <button class="btn solid" id="stopBtn" type="button">停止并保存</button>
         </div>
         <div class="row-actions--foot">
           <button class="link-btn muted" id="discardBtn" type="button">丢弃这段录制</button>
-          <span class="mono version" id="recordMeta"></span>
         </div>
       </section>
 
@@ -111,7 +120,7 @@
           <rect x="5" y="10" width="14" height="10" rx="2" />
           <path d="M8 10V7a4 4 0 0 1 8 0v3" />
         </svg>
-        <span>全部在本地处理，不上传</span>
+        <span>内容仅保存在本机</span>
       </footer>
     </div>
     <script type="module" src="./main.ts"></script>

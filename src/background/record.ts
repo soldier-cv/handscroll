@@ -1,11 +1,15 @@
 import { MSG, send, sendToTab } from "../shared/messages";
-import type { RecStartPayload, RecStartedReply, RecordDonePayload } from "../shared/messages";
+import type {
+  CountdownPayload,
+  RecStartPayload,
+  RecStartedReply,
+  RecordDonePayload,
+} from "../shared/messages";
 import type { Rect, RecordSource } from "../shared/types";
 import { makeId } from "../shared/db";
 import { frameRateNote, qualityNote, resolveAudioPlan } from "../recorder/audio-plan";
 import { loadSettings, recordBitrate } from "../shared/settings";
 import { setRecordingBadge } from "./badge";
-import { activeTab, ensureInjected } from "./capture";
 import { broadcast, fail, resetSession, session } from "./session";
 
 /** offscreen document 是唯一能长期持有 MediaStream 的地方（service worker 不行）。 */
@@ -31,35 +35,6 @@ export async function ensureOffscreen(): Promise<boolean> {
   }
 }
 
-/**
- * 发起一次录制。框选来源只进入选择态，真正的录制等 bg:regionResult 回来再走
- * beginRecord，让弹窗先关掉、用户直接在页面上拖框。
- */
-export async function startRecord(
-  source: RecordSource,
-): Promise<{ started: boolean; reason?: string }> {
-  if (session.state !== "idle") return { started: false, reason: "已有进行中的任务" };
-  const tab = await activeTab();
-  if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) {
-    await fail("这个页面不能录制（浏览器内部页面）");
-    return { started: false, reason: "这个页面不能录制" };
-  }
-  if (!(await ensureInjected(tab.id))) return { started: false, reason: "注入失败" };
-
-  if (source === "region") {
-    session.state = "selecting";
-    session.tabId = tab.id;
-    session.itemId = null;
-    session.progress = null;
-    session.lastError = null;
-    session.pending = { kind: "record", source };
-    await broadcast();
-    void sendToTab(tab.id, MSG.PAGE_SELECT_REGION, { mode: "record" });
-    return { started: true };
-  }
-  return beginRecord(tab.id, source, null, 1);
-}
-
 /** 真正开始录制。rect 为视口坐标（框选裁切用），标签页 / 屏幕来源时为 null。 */
 export async function beginRecord(
   tabId: number,
@@ -76,7 +51,11 @@ export async function beginRecord(
   }
 
   const settings = await loadSettings();
-  if (!(await ensureOffscreen())) return { started: false, reason: "录制后台不可用" };
+  if (!(await ensureOffscreen())) {
+    resetSession();
+    await fail("录制后台不可用，请重新加载扩展");
+    return { started: false, reason: "录制后台不可用" };
+  }
 
   let streamId: string | null = null;
   if (source === "tab" || source === "region") {
@@ -107,14 +86,14 @@ export async function beginRecord(
     quickMode: settings.quickMode,
   };
 
-  session.state = "recording";
+  session.state = "starting";
   session.tabId = tabId;
   session.itemId = itemId;
   session.startedAt = Date.now();
   session.elapsedMs = 0;
   session.progress = null;
   session.lastError = null;
-  session.pending = null;
+  session.selectionId = null;
   await broadcast();
 
   const reply = await send<RecStartPayload, RecStartedReply>(MSG.REC_START, payload);
@@ -124,9 +103,7 @@ export async function beginRecord(
     await fail(reply?.reason ?? "录制没能开始");
     return { started: false, reason: reply?.reason ?? "录制没能开始" };
   }
-  // 确认真的录上了才亮角标，避免选择器取消 / 系统选择器失败时闪一下。
-  setRecordingBadge(true);
-
+  if (session.itemId !== itemId) return { started: false, reason: "录制已取消" };
   const plan = resolveAudioPlan(source, settings.audio);
   const sourceLabel = source === "screen" ? "整屏" : source === "region" ? "框选" : "标签页";
   const note = [
@@ -137,21 +114,59 @@ export async function beginRecord(
   ].join(" · ");
   // FR-R12 / P9：没录到声音要当场说明，不静默产出无声视频
   const warning = reply.warnings?.join("；") ?? "";
-  await sendToTab(tabId, MSG.PAGE_HUD, {
-    kind: "record",
-    state: "running",
-    elapsedMs: 0,
-    note: warning ? `${note} · ${warning}` : note,
-    showClicks: settings.showClicks,
-  });
+  session.recordNote = warning ? `${note} · ${warning}` : note;
+  session.showClicks = settings.showClicks;
+  if (settings.countdownSec > 0) {
+    session.state = "countdown";
+    session.secondsLeft = settings.countdownSec;
+    await broadcast();
+  } else {
+    await showRecording();
+  }
   return { started: true };
+}
+
+async function showRecording(): Promise<void> {
+  session.state = "recording";
+  session.startedAt = Date.now();
+  session.secondsLeft = 0;
+  setRecordingBadge(true);
+  await broadcast();
+  if (session.tabId !== null)
+    await sendToTab(session.tabId, MSG.PAGE_HUD, {
+      kind: "record",
+      state: "running",
+      elapsedMs: 0,
+      note: session.recordNote,
+      showClicks: session.showClicks,
+    });
+}
+
+export async function countdown(payload: CountdownPayload): Promise<void> {
+  if (
+    session.itemId !== payload.itemId ||
+    session.tabId === null ||
+    (session.state !== "starting" && session.state !== "countdown")
+  )
+    return;
+  session.secondsLeft = payload.secondsLeft;
+  if (payload.secondsLeft === 0) await showRecording();
+  else await broadcast();
+  if (session.tabId !== null) await sendToTab(session.tabId, MSG.PAGE_COUNTDOWN, payload);
 }
 
 export async function stopRecord(): Promise<void> {
   if (session.state !== "recording" && session.state !== "paused") return;
-  session.elapsedMs += Date.now() - session.startedAt;
-  session.startedAt = Date.now();
-  void send(MSG.REC_STOP);
+  if (session.state === "recording") session.elapsedMs += Date.now() - session.startedAt;
+  session.state = "saving";
+  setRecordingBadge(false);
+  if (session.tabId !== null)
+    await sendToTab(session.tabId, MSG.PAGE_HUD, { kind: "record", state: "done" });
+  const reply = await send<undefined, { ok: boolean }>(MSG.REC_STOP);
+  if (!reply?.ok) {
+    await failRecord("录制后台已断开，请检查全部结果");
+    return;
+  }
   await broadcast();
 }
 
@@ -160,6 +175,7 @@ export async function pauseRecord(): Promise<void> {
   session.elapsedMs += Date.now() - session.startedAt;
   session.startedAt = Date.now();
   session.state = "paused";
+  setRecordingBadge(false);
   void send(MSG.REC_PAUSE);
   if (session.tabId !== null) {
     await sendToTab(session.tabId, MSG.PAGE_HUD, {
@@ -175,6 +191,7 @@ export async function resumeRecord(): Promise<void> {
   if (session.state !== "paused") return;
   session.startedAt = Date.now();
   session.state = "recording";
+  setRecordingBadge(true);
   void send(MSG.REC_RESUME);
   if (session.tabId !== null) {
     await sendToTab(session.tabId, MSG.PAGE_HUD, {
@@ -187,7 +204,8 @@ export async function resumeRecord(): Promise<void> {
 }
 
 export async function discardRecord(): Promise<void> {
-  void send(MSG.REC_DISCARD);
+  session.state = "saving";
+  await send(MSG.REC_DISCARD);
   if (session.tabId !== null) {
     await sendToTab(session.tabId, MSG.PAGE_HUD, { kind: "record", state: "done", elapsedMs: 0 });
   }
@@ -196,6 +214,7 @@ export async function discardRecord(): Promise<void> {
 }
 
 export async function finishRecord(payload: RecordDonePayload): Promise<void> {
+  if (session.itemId !== payload.itemId) return;
   if (session.tabId !== null) {
     await sendToTab(session.tabId, MSG.PAGE_HUD, {
       kind: "record",
@@ -224,7 +243,6 @@ export async function failRecord(reason: string): Promise<void> {
       note: reason,
     });
   }
-  await fail(reason);
   resetSession();
-  await broadcast();
+  await fail(reason);
 }

@@ -29,6 +29,7 @@ export const MSG = {
   UI_STOP: "ui:stop",
   UI_PAUSE: "ui:pause",
   UI_RESUME: "ui:resume",
+  UI_STOP_CAPTURE: "ui:stopCapture",
   UI_DISCARD: "ui:discard",
   UI_LIST: "ui:list",
   UI_STATUS: "ui:status",
@@ -77,6 +78,7 @@ export interface UiRecordPayload {
   source: RecordSource;
 }
 export interface PageSelectRegionPayload {
+  requestId: string;
   mode: "capture" | "record";
 }
 /**
@@ -84,11 +86,13 @@ export interface PageSelectRegionPayload {
  * 长截图的 rect 已是文档坐标（框选时页面未滚动）；框选录制保持视口坐标。
  */
 export interface RegionResultPayload {
+  requestId: string;
   mode: "capture" | "record";
   rect: Rect | null;
   dpr: number;
 }
 export interface PageStartCapturePayload {
+  itemId: string;
   rect: Rect | null;
   settleMs: number;
   overlapPx: number;
@@ -104,9 +108,12 @@ export interface GrabFramePayload {
   dpr: number;
 }
 export interface CaptureDonePayload {
+  itemId: string;
   frames: FrameMeta[];
   gaps: Gap[];
   cancelled: boolean;
+  failedFrames: number;
+  overflow: "split" | "clip";
   title: string;
   region: Rect | null;
 }
@@ -148,6 +155,7 @@ export interface RecordDonePayload {
   height: number;
 }
 export interface RecordErrorPayload {
+  itemId: string;
   reason: string;
 }
 export interface CaptureProgressPayload {
@@ -168,12 +176,17 @@ export interface HudPayload {
 
 /** 倒计时的一次跳动；secondsLeft <= 0 表示「开始」。 */
 export interface CountdownPayload {
+  itemId: string;
   secondsLeft: number;
 }
 
-export type SessionState = "idle" | "selecting" | "capturing" | "recording" | "paused";
+export type SessionState =
+  "idle" | "starting" | "countdown" | "saving" | "selecting" | "capturing" | "recording" | "paused";
 
 export interface StatusPayload {
+  lastError: string | null;
+  recordNote: string;
+  secondsLeft: number;
   state: SessionState;
   elapsedMs: number;
   progress: CaptureProgressPayload | null;
@@ -215,13 +228,16 @@ export async function sendToTab<P, R = void>(
 /** 注册只处理指定前缀的监听器。未命中的消息返回 false，不占用响应通道。 */
 export function onMessages(
   prefixes: readonly string[],
-  handler: (msg: Envelope<unknown>) => unknown | Promise<unknown>,
+  handler: (
+    msg: Envelope<unknown>,
+    sender: chrome.runtime.MessageSender,
+  ) => unknown | Promise<unknown>,
 ): void {
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!isEnvelope(message)) return false;
     if (!prefixes.some((prefix) => message.type.startsWith(prefix))) return false;
     Promise.resolve()
-      .then(() => handler(message))
+      .then(() => handler(message, sender))
       .then((result) => sendResponse(result ?? null))
       .catch((error) => sendResponse({ error: String(error) }));
     return true;

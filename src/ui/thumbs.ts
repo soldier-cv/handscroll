@@ -1,5 +1,6 @@
 /** 列表缩略图的展示胶水：只读 thumbs 表的小图，不碰原图 / 录像 Blob。 */
 
+import type { ItemSummary } from "../shared/types";
 import { listThumbs } from "../shared/db";
 
 let objectUrls: string[] = [];
@@ -9,7 +10,8 @@ export function releaseThumbUrls(): void {
   objectUrls = [];
 }
 
-export async function loadThumbUrls(ids: string[]): Promise<Record<string, string>> {
+export async function loadThumbUrls(items: ItemSummary[]): Promise<Record<string, string>> {
+  const ids = items.filter((item) => !item.hideThumb).map((item) => item.id);
   const blobs = await listThumbs(ids);
   const urls: Record<string, string> = {};
   for (const [id, blob] of Object.entries(blobs)) {

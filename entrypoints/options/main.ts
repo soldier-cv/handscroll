@@ -1,4 +1,5 @@
 import "../../src/ui/app.css";
+import { bindChoices } from "../../src/ui/choices";
 import { MSG, onMessages, send } from "../../src/shared/messages";
 import { captureConfig, loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
 import {
@@ -31,6 +32,7 @@ function render(settings: Settings): void {
     const value = String(settings[key]);
     for (const button of group.querySelectorAll<HTMLButtonElement>("button")) {
       const on = button.dataset.value === value;
+      button.tabIndex = on ? 0 : -1;
       button.classList.toggle("on", on);
       button.setAttribute("aria-checked", String(on));
     }
@@ -184,6 +186,24 @@ function disarmReset(): void {
   button.classList.remove("danger", "armed");
 }
 
+let revision = 0;
+async function updateSettings(patch: Partial<Settings>): Promise<boolean> {
+  const request = ++revision;
+  try {
+    const next = await saveSettings(patch, (days) =>
+      window.confirm(`保留期将改为 ${days} 天。更早的截图和录制将立即删除，无法撤销。继续吗？`),
+    );
+    if (request === revision) render(next);
+    return patch.retentionDays === undefined || next.retentionDays === patch.retentionDays;
+  } catch {
+    toast("保存失败，请重试");
+    if (request === revision)
+      await loadSettings()
+        .then(render)
+        .catch(() => {});
+    return false;
+  }
+}
 async function init(): Promise<void> {
   const version = `v${chrome.runtime.getManifest().version}`;
   $("version").textContent = version;
@@ -205,6 +225,7 @@ async function init(): Promise<void> {
   if (initial) renderUpdate(initial);
 
   for (const group of document.querySelectorAll<HTMLElement>(".opt-choices")) {
+    bindChoices(group);
     group.addEventListener("click", async (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-value]");
       const key = group.dataset.key as keyof Settings | undefined;
@@ -216,7 +237,8 @@ async function init(): Promise<void> {
         key === "countdownSec" ||
         key === "autoStopMin";
       const value = numeric ? Number(raw) : raw;
-      render(await saveSettings({ [key]: value } as Partial<Settings>));
+      if (!(await updateSettings({ [key]: value } as Partial<Settings>)))
+        group.querySelector<HTMLElement>(".on")?.focus();
     });
   }
 
@@ -224,13 +246,13 @@ async function init(): Promise<void> {
     input.addEventListener("change", async () => {
       const key = input.dataset.switch as "showClicks" | "quickMode" | undefined;
       if (!key) return;
-      render(await saveSettings({ [key]: input.checked } as Partial<Settings>));
+      await updateSettings({ [key]: input.checked } as Partial<Settings>);
     });
   }
 
   $("captureSpeed").addEventListener("input", () => {
     const pct = Number(($("captureSpeed") as HTMLInputElement).value);
-    void saveSettings({ captureSpeed: pct }).then(render);
+    void updateSettings({ captureSpeed: pct });
   });
 
   $("resetDefaults").addEventListener("click", async () => {
@@ -243,8 +265,7 @@ async function init(): Promise<void> {
       return;
     }
     disarmReset();
-    render(await saveSettings({ ...DEFAULT_SETTINGS }));
-    toast("已恢复默认设置");
+    if (await updateSettings({ ...DEFAULT_SETTINGS })) toast("已恢复默认设置");
   });
 
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));

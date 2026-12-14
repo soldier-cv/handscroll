@@ -5,7 +5,7 @@ import type {
   PageStartCapturePayload,
 } from "../shared/messages";
 import type { FrameMeta, Rect } from "../shared/types";
-import { buildScrollPlan, clamp } from "../capture/geometry";
+import { buildScrollPlan, captureRegion, clamp } from "../capture/geometry";
 import { Overlay } from "./overlay";
 
 export interface PageMeasure {
@@ -79,9 +79,12 @@ export function easeInOutCubic(t: number): number {
  * 用 rAF 把页面平滑滚到目标位置。采集本身靠 captureVisibleTab 抓视口，
  * 滚动只是给用户看的视觉效果，所以动画期间不抓帧，结束后再走原有稳定等待。
  */
-export function animateScroll(target: number, isCancelled?: () => boolean): Promise<void> {
+export function animateScroll(target: number, isCancelled?: () => boolean, x = 0): Promise<void> {
   const from = window.scrollY;
-  if (Math.abs(target - from) < 1) return Promise.resolve();
+  if (Math.abs(target - from) < 1) {
+    if (window.scrollX !== x) window.scrollTo(x, from);
+    return Promise.resolve();
+  }
   const duration = scrollDuration(target - from);
   const started = performance.now();
   return new Promise((resolve) => {
@@ -91,7 +94,7 @@ export function animateScroll(target: number, isCancelled?: () => boolean): Prom
         return;
       }
       const t = clamp((now - started) / duration, 0, 1);
-      window.scrollTo(0, from + (target - from) * easeInOutCubic(t));
+      window.scrollTo(x, from + (target - from) * easeInOutCubic(t));
       if (t < 1) requestAnimationFrame(step);
       else resolve();
     };
@@ -165,19 +168,13 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
     const initialScrollX = window.scrollX;
     const initialScrollY = window.scrollY;
     const m = measure();
-    const startY = payload.rect
-      ? clamp(payload.rect.y, 0, Math.max(0, m.docHeight - m.viewportHeight))
-      : 0;
-    // 框选长图：从框顶滚到页面底部，横向裁到框宽（design.md S02 / S05）
-    const crop: Rect | null = payload.rect
-      ? {
-          x: payload.rect.x,
-          y: startY,
-          width: Math.min(payload.rect.width, m.viewportWidth),
-          height: Math.max(1, m.docHeight - startY),
-        }
+    // 保持框选时的横向滚动位置，帧内裁切把文档 x 换回视口 x。
+    const scrollX = payload.rect ? initialScrollX : 0;
+    const crop = payload.rect
+      ? captureRegion(payload.rect, m.docHeight, m.viewportWidth, scrollX)
       : null;
-
+    const startY = crop?.y ?? 0;
+    let failedFrames = 0;
     const plan = buildScrollPlan({
       docHeight: m.docHeight,
       viewportHeight: m.viewportHeight,
@@ -190,6 +187,7 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
     const blockKeys = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         cancelled = true;
         return;
       }
@@ -200,13 +198,26 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
     };
     window.addEventListener("keydown", blockKeys, true);
 
+    const progress: CaptureProgressPayload = {
+      done: 0,
+      total: plan.positions.length,
+      width: Math.round((crop?.width ?? m.viewportWidth) * m.dpr),
+      height: Math.round((crop?.height ?? m.docHeight) * m.dpr),
+    };
+    const report = async () => {
+      overlay.showCapture(progress);
+      await send(MSG.BG_CAPTURE_PROGRESS, { ...progress, itemId: payload.itemId });
+    };
     try {
+      await report();
       for (let i = 0; i < plan.positions.length; i += 1) {
         if (cancelled) break;
         const target = plan.positions[i]!;
-        await animateScroll(target, () => cancelled);
+        await animateScroll(target, () => cancelled, scrollX);
+        if (cancelled) break;
         await waitForScroll(target);
         await waitForStable(payload.settleMs);
+        if (cancelled) break;
 
         const docY = window.scrollY;
         const meta: FrameMeta = {
@@ -216,27 +227,30 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
           height: Math.round(m.viewportHeight * m.dpr),
           dpr: m.dpr,
         };
-        const progress: CaptureProgressPayload = {
-          done: i + 1,
-          total: plan.positions.length,
-          width: crop ? Math.round(crop.width * m.dpr) : meta.width,
-          height: crop ? Math.round(crop.height * m.dpr) : Math.round(m.docHeight * m.dpr),
-        };
-        overlay.showCapture(progress);
-        await send(MSG.BG_CAPTURE_PROGRESS, progress);
-
         overlay.hideForCapture();
         await overlay.nextPaint(2);
-        const reply = await send<FrameMeta, { ok: boolean }>(MSG.BG_GRAB_FRAME, meta);
+        if (cancelled) break;
+        const reply = await send<FrameMeta & { itemId: string }, { ok: boolean }>(
+          MSG.BG_GRAB_FRAME,
+          { ...meta, itemId: payload.itemId },
+        );
         overlay.restoreVisibility();
-        if (isErrorReply(reply) || !reply || !reply.ok) continue;
+        progress.done = i + 1;
+        if (!cancelled) await report();
+        if (isErrorReply(reply) || !reply || !reply.ok) {
+          failedFrames++;
+          continue;
+        }
         frames.push(meta);
       }
 
       const done: CaptureDonePayload = {
+        itemId: payload.itemId,
         frames,
         gaps: [],
         cancelled,
+        failedFrames,
+        overflow: payload.overflow,
         title: payload.title,
         region: crop,
       };
@@ -248,6 +262,7 @@ export function startCapture(payload: PageStartCapturePayload, overlay: Overlay)
       // 先滚回原位再还原 scroll-behavior，避免还原时触发一次平滑滚动
       restoreScroll();
       // 覆盖层常驻复用：只隐藏，不销毁，否则下一次框选 / 采集会拿到失效实例
+      overlay.restoreVisibility();
       overlay.hideAll();
     }
   })();

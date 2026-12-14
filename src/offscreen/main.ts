@@ -33,6 +33,9 @@ let chunkIndex = 0;
 let flushChain: Promise<void> = Promise.resolve();
 const FLUSH_THRESHOLD = 2 * 1024 * 1024;
 let startedAt = 0;
+let pausedAt = 0;
+let pausedMs = 0;
+let heartbeat: number | undefined;
 let discarded = false;
 let cropCleanup: (() => void) | null = null;
 let mimeType = "video/webm";
@@ -56,14 +59,14 @@ function safeName(name: string): string {
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 倒计时在 offscreen 里跑；service worker 会休眠，定时器不可靠。 */
-async function runCountdown(seconds: number): Promise<boolean> {
+async function runCountdown(payload: RecStartPayload): Promise<boolean> {
+  const seconds = payload.countdownSec;
   if (seconds <= 0) return true;
   for (let left = seconds; left >= 1; left -= 1) {
-    await send(MSG.BG_COUNTDOWN, { secondsLeft: left });
+    await send(MSG.BG_COUNTDOWN, { secondsLeft: left, itemId: payload.itemId });
     await delay(1000);
-    if (cancelPendingStart) return false;
+    if (cancelPendingStart || current !== payload) return false;
   }
-  await send(MSG.BG_COUNTDOWN, { secondsLeft: 0 });
   return !cancelPendingStart;
 }
 
@@ -104,6 +107,7 @@ async function cropTabStream(
     cancelAnimationFrame(raf);
     video.pause();
     video.srcObject = null;
+    for (const track of input.getTracks()) track.stop();
     cropCleanup = null;
   };
   const output = canvas.captureStream(frameRate);
@@ -194,6 +198,7 @@ async function release(): Promise<void> {
     window.clearTimeout(autoStopTimer);
     autoStopTimer = null;
   }
+  window.clearInterval(heartbeat);
   cancelPendingStart = true;
   cropCleanup?.();
   for (const track of stream?.getTracks() ?? []) track.stop();
@@ -210,7 +215,7 @@ async function release(): Promise<void> {
 async function finish(): Promise<void> {
   const payload = current;
   if (!payload) return;
-  const durationMs = Date.now() - startedAt;
+  const durationMs = Math.max(0, (pausedAt || Date.now()) - startedAt - pausedMs);
   const videoTrack = stream?.getVideoTracks()[0];
   const settings = videoTrack?.getSettings();
   const width = Math.round(settings?.width ?? 0);
@@ -225,6 +230,7 @@ async function finish(): Promise<void> {
   const blob = new Blob(parts, { type: mimeType });
   await clearChunks(payload.itemId);
 
+  if (!wasDiscarded && !blob.size) throw new Error("没有录到画面，请重试");
   if (!wasDiscarded && blob.size > 0) {
     const item: StoredItem = {
       id: payload.itemId,
@@ -241,7 +247,7 @@ async function finish(): Promise<void> {
     };
     await putItem(item);
     const poster = await videoThumb(blob, durationMs);
-    if (poster) await putThumb(item.id, poster);
+    if (poster) await putThumb(item.id, poster).catch(() => {});
     if (payload.quickMode) {
       const ext = item.mime.includes("mp4") ? "mp4" : "webm";
       downloadBlob(blob, `${safeName(item.name)}.${ext}`);
@@ -264,17 +270,23 @@ async function startWithCountdown(
   payload: RecStartPayload,
   activeRecorder: MediaRecorder,
 ): Promise<void> {
-  const proceed = await runCountdown(payload.countdownSec);
+  const proceed = await runCountdown(payload);
   if (!proceed || discarded || current !== payload || recorder !== activeRecorder) return;
   startedAt = Date.now();
+  pausedAt = 0;
+  pausedMs = 0;
   activeRecorder.start(1000);
+  // 录制及暂停期间维护 MV3 后台会话，停止时随录制资源释放。
+  heartbeat = window.setInterval(() => void send(MSG.UI_STATUS), 20000);
+  if (payload.countdownSec > 0)
+    void send(MSG.BG_COUNTDOWN, { itemId: payload.itemId, secondsLeft: 0 });
   if (payload.autoStopSec > 0) {
     autoStopTimer = window.setTimeout(() => stop(), payload.autoStopSec * 1000);
   }
 }
 
 async function start(payload: RecStartPayload): Promise<RecStartedReply> {
-  if (recorder && recorder.state !== "inactive") {
+  if (recorder || current) {
     return { started: false, reason: "已有录制在进行" };
   }
   try {
@@ -300,11 +312,23 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
       bufferBytes += event.data.size;
       if (bufferBytes >= FLUSH_THRESHOLD) queueFlush();
     };
-    recorder.onstop = () => void finish();
-    recorder.onerror = () => void send(MSG.BG_RECORD_ERROR, { reason: "录制设备出错" });
+    recorder.onstop = () =>
+      void finish().catch(async () => {
+        await release();
+        await send(MSG.BG_RECORD_ERROR, {
+          itemId: payload.itemId,
+          reason: "录制未保存，请检查本地空间后重试",
+        });
+      });
+    recorder.onerror = () =>
+      void send(MSG.BG_RECORD_ERROR, { itemId: payload.itemId, reason: "录制设备出错" });
 
     const activeRecorder = recorder;
-    void startWithCountdown(payload, activeRecorder);
+    void startWithCountdown(payload, activeRecorder).catch(async () => {
+      if (current !== payload) return;
+      await release();
+      await send(MSG.BG_RECORD_ERROR, { itemId: payload.itemId, reason: "录制未能开始，请重试" });
+    });
     const [videoTrack] = stream.getVideoTracks();
     if (videoTrack) {
       videoTrack.addEventListener("ended", () => {
@@ -324,7 +348,6 @@ async function start(payload: RecStartPayload): Promise<RecStartedReply> {
 }
 
 function stop(): void {
-  if (recorder?.state === "paused") recorder.resume();
   if (recorder && recorder.state !== "inactive") {
     recorder.stop();
     return;
@@ -332,7 +355,7 @@ function stop(): void {
   // 倒计时阶段还没有真正的录制；清掉待启动任务并让后台退出录制态。
   if (current && !discarded) {
     discarded = true;
-    void send(MSG.BG_RECORD_ERROR, { reason: "录制已在倒计时中取消" });
+    void send(MSG.BG_RECORD_ERROR, { itemId: current.itemId, reason: "录制已在倒计时中取消" });
   }
   void release();
 }
@@ -345,10 +368,17 @@ onMessages(["rec:"], async (msg) => {
       stop();
       return { ok: true };
     case MSG.REC_PAUSE:
-      if (recorder?.state === "recording") recorder.pause();
+      if (recorder?.state === "recording") {
+        pausedAt = Date.now();
+        recorder.pause();
+      }
       return { ok: true };
     case MSG.REC_RESUME:
-      if (recorder?.state === "paused") recorder.resume();
+      if (recorder?.state === "paused") {
+        pausedMs += Date.now() - pausedAt;
+        pausedAt = 0;
+        recorder.resume();
+      }
       return { ok: true };
     case MSG.REC_DISCARD:
       discarded = true;

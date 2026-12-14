@@ -1,7 +1,12 @@
 /** 把逐帧 PNG 拼成一张长图。只在扩展页面里跑（需要 canvas / createImageBitmap）。 */
 
 import type { FrameMeta, Gap, Rect } from "../shared/types";
-import { computeStitchLayout, splitIntoSegments, type StitchLayout } from "./geometry";
+import {
+  outputBounds,
+  computeStitchLayout,
+  splitIntoSegments,
+  type StitchLayout,
+} from "./geometry";
 
 export interface RenderedImage {
   blobs: Blob[];
@@ -60,16 +65,9 @@ export async function renderLongImage(input: {
   }
 
   const dpr = input.frames[0]!.dpr || 1;
-  const crop = input.region
-    ? {
-        x: Math.max(0, Math.round(input.region.x * dpr)),
-        y: Math.max(0, Math.round(input.region.y * dpr)),
-        width: Math.min(layout.width, Math.max(1, Math.round(input.region.width * dpr))),
-        height: Math.min(layout.height, Math.max(1, Math.round(input.region.height * dpr))),
-      }
-    : { x: 0, y: 0, width: layout.width, height: layout.height };
-  const width = Math.max(1, Math.min(layout.width - crop.x, crop.width));
-  const height = Math.max(1, Math.min(layout.height - crop.y, crop.height));
+  const crop = outputBounds(layout, input.region, dpr);
+  const { width, height } = crop;
+  if (!width || !height) throw new Error("没有截到框内内容");
 
   const bitmaps = await Promise.all(
     input.blobs.slice(0, input.frames.length).map((blob) => createImageBitmap(blob)),

@@ -1,4 +1,5 @@
 import "../../src/ui/app.css";
+import { bindChoices } from "../../src/ui/choices";
 import { MSG, send } from "../../src/shared/messages";
 import { deleteItem, downloadBlob, getItem, listItems, renameItem } from "../../src/shared/db";
 import { captureConfig, loadSettings } from "../../src/shared/settings";
@@ -11,7 +12,15 @@ import type { StoredItem, ItemSummary } from "../../src/shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const annotator = new ResultAnnotator(() => buildToolbar());
+const annotator = new ResultAnnotator(() => {
+  if (annotator.isActive() && $("toolbar").contains(annotator.getToolbarElement())) return;
+  const wasEditing = $("toolbar").contains(annotator.getToolbarElement());
+  buildToolbar();
+  if (wasEditing) {
+    $("toolbar").querySelector<HTMLElement>('[title="标注"]')?.focus();
+    if (annotator.hasAnnotations()) notice("标注已保留在预览中，下载可保存副本");
+  }
+});
 let currentDpr = 1;
 let snackTimer: number | null = null;
 let dialogAction: (() => void) | null = null;
@@ -30,7 +39,6 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1L19 8l-3-3L5 16zM14 6l3 3"/></svg>',
   crop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15h15M3 6h15v15"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
-  redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>',
   download:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>',
   trash:
@@ -103,6 +111,33 @@ function notice(message: string): void {
   snackTimer = window.setTimeout(() => bar.classList.remove("show"), 3000);
 }
 
+function resultNote(text: string): void {
+  const note = $("resultNote");
+  note.textContent = text;
+  note.hidden = !text;
+}
+
+function showProblem(message: string, retry = false): void {
+  const host = viewer();
+  host.className = "viewer list-mode";
+  const panel = document.createElement("section");
+  panel.className = "gallery-empty";
+  panel.setAttribute("role", "alert");
+  const p = document.createElement("p");
+  p.textContent = message;
+  panel.append(p);
+  const link = document.createElement("button");
+  link.className = "btn solid";
+  link.textContent = retry ? "重新加载" : "查看全部结果";
+  link.addEventListener("click", () => {
+    if (retry) location.reload();
+    else location.href = "result.html?list=1";
+  });
+  panel.append(link);
+  host.replaceChildren(panel);
+  $("toolbar").replaceChildren();
+}
+
 function confirmDelete(itemName: string, onConfirm: () => void): void {
   const dialog = $<HTMLDialogElement>("confirmDialog");
   $("dialogTitle").textContent = "删除这条记录？";
@@ -115,6 +150,8 @@ function setHeader(name: string, meta: string, editable: boolean): void {
   $("name").textContent = name;
   $("meta").textContent = meta;
   $("nameTrigger").dataset.editable = String(editable);
+  $<HTMLButtonElement>("nameTrigger").disabled = !editable;
+  $("nameTrigger").setAttribute("aria-label", editable ? `重命名 ${name}` : name);
   $("nameTrigger").title = editable ? "点击重命名" : "";
 }
 
@@ -138,6 +175,8 @@ async function beginRename(): Promise<void> {
   const input = document.createElement("input");
   input.className = "name-input";
   input.value = original;
+  input.maxLength = 60;
+  input.setAttribute("aria-label", "结果名称");
   trigger.replaceWith(input);
   input.focus();
   input.select();
@@ -146,14 +185,22 @@ async function beginRename(): Promise<void> {
     if (settled) return;
     settled = true;
     const value = input.value.trim();
+    const focus = document.activeElement === input;
     input.replaceWith(trigger);
+    if (focus) trigger.focus();
     if (!save || !value || value === original) return;
-    await renameItem(currentItem!.id, value);
+    try {
+      await renameItem(currentItem!.id, value);
+    } catch {
+      notice("重命名失败，请重试");
+      return;
+    }
     currentItem!.name = value;
     setHeader(value, $("meta").textContent || "", true);
     notice("已重命名");
   };
   input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
       void commit(true);
@@ -168,6 +215,9 @@ async function beginRename(): Promise<void> {
 /* ------------------------------ 全部结果 ------------------------------ */
 let listFilter: "all" | "image" | "video" = "all";
 let listView: "grid" | "list" = "grid";
+let listLimit = 50;
+let moreAvailable = false;
+let search = "";
 let cachedItems: ItemSummary[] = [];
 let cachedThumbs: Record<string, string> = {};
 
@@ -186,22 +236,29 @@ function makeArmedDeleteButton(item: ItemSummary, onDeleted: () => void): HTMLBu
     timer = null;
     del.innerHTML = ICONS.trash;
     del.classList.remove("armed");
+    del.setAttribute("aria-label", `删除 ${item.name}`);
   };
   del.addEventListener("click", (event) => {
     event.stopPropagation();
     if (!armed) {
       armed = true;
       del.textContent = "确认";
+      del.setAttribute("aria-label", `确认删除 ${item.name}`);
       del.classList.add("armed");
       timer = window.setTimeout(disarm, 3000);
       return;
     }
     disarm();
     del.disabled = true;
-    void deleteItem(item.id).then(() => {
-      notice("已删除");
-      onDeleted();
-    });
+    void deleteItem(item.id)
+      .then(() => {
+        notice("已删除");
+        onDeleted();
+      })
+      .catch(() => {
+        del.disabled = false;
+        notice("删除失败，请重试");
+      });
   });
   return del;
 }
@@ -213,20 +270,24 @@ function paintGallery(): void {
   const wrap = document.createElement("div");
   wrap.className = "gallery-wrap";
 
-  const imageCount = cachedItems.filter((item) => item.kind === "image").length;
-  const videoCount = cachedItems.filter((item) => item.kind === "video").length;
+  const matching = cachedItems.filter((item) =>
+    item.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const imageCount = matching.filter((item) => item.kind === "image").length;
+  const videoCount = matching.length - imageCount;
   const filtered =
-    listFilter === "all" ? cachedItems : cachedItems.filter((item) => item.kind === listFilter);
+    listFilter === "all" ? matching : matching.filter((item) => item.kind === listFilter);
 
   const bar = document.createElement("div");
   bar.className = "gallery-bar";
 
   const chips = document.createElement("div");
   chips.className = "filter-chips";
-  chips.setAttribute("role", "tablist");
+  chips.setAttribute("role", "radiogroup");
+  bindChoices(chips);
   chips.setAttribute("aria-label", "按类型筛选");
   const filterDefs: Array<{ id: "all" | "image" | "video"; label: string; count: number }> = [
-    { id: "all", label: "全部", count: cachedItems.length },
+    { id: "all", label: "全部", count: matching.length },
     { id: "image", label: "长截图", count: imageCount },
     { id: "video", label: "录制", count: videoCount },
   ];
@@ -234,12 +295,14 @@ function paintGallery(): void {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = `chip${listFilter === def.id ? " on" : ""}`;
-    chip.setAttribute("role", "tab");
-    chip.setAttribute("aria-selected", String(listFilter === def.id));
+    chip.setAttribute("role", "radio");
+    chip.tabIndex = listFilter === def.id ? 0 : -1;
+    chip.setAttribute("aria-checked", String(listFilter === def.id));
     chip.innerHTML = `<span>${def.label}</span><span class="chip-count">${def.count}</span>`;
     chip.addEventListener("click", () => {
       listFilter = def.id;
       paintGallery();
+      host.querySelector<HTMLElement>(".filter-chips .on")?.focus();
     });
     chips.append(chip);
   }
@@ -247,6 +310,7 @@ function paintGallery(): void {
   const toggle = document.createElement("div");
   toggle.className = "view-toggle";
   toggle.setAttribute("role", "radiogroup");
+  bindChoices(toggle);
   toggle.setAttribute("aria-label", "视图切换");
   for (const mode of [
     { id: "grid" as const, icon: "grid" as const, title: "网格视图" },
@@ -255,6 +319,7 @@ function paintGallery(): void {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.role = "radio";
+    btn.tabIndex = listView === mode.id ? 0 : -1;
     btn.className = listView === mode.id ? "on" : "";
     btn.setAttribute("aria-checked", String(listView === mode.id));
     btn.title = mode.title;
@@ -263,11 +328,29 @@ function paintGallery(): void {
     btn.addEventListener("click", () => {
       listView = mode.id;
       paintGallery();
+      host.querySelector<HTMLElement>(".view-toggle .on")?.focus();
     });
     toggle.append(btn);
   }
 
   bar.append(chips, toggle);
+  const appendMore = () => {
+    if (!moreAvailable) return;
+    const more = document.createElement("button");
+    more.className = "btn gallery-more";
+    more.textContent = "加载更多结果";
+    more.addEventListener("click", async () => {
+      more.disabled = true;
+      const scroll = host.scrollTop;
+      listLimit += 50;
+      await renderList();
+      host.scrollTop = scroll;
+      (host.querySelector<HTMLElement>(".gallery-more") ?? $("search")).focus({
+        preventScroll: true,
+      });
+    });
+    wrap.append(more);
+  };
   wrap.append(bar);
 
   if (filtered.length === 0) {
@@ -276,13 +359,22 @@ function paintGallery(): void {
     empty.textContent =
       cachedItems.length === 0
         ? "还没有记录。点浏览器工具栏里的长卷图标，截一张或录一段吧。"
-        : "这个分类下还没有记录。";
+        : search
+          ? "已加载的结果中没有匹配项。"
+          : "已加载的结果中没有此类型。";
     wrap.append(empty);
+    appendMore();
     host.append(wrap);
     return;
   }
 
-  const reload = () => void renderList();
+  const reload = () => {
+    const scroll = host.scrollTop;
+    void renderList().then(() => {
+      host.scrollTop = scroll;
+      host.querySelector<HTMLElement>(".filter-chips .on")?.focus({ preventScroll: true });
+    });
+  };
 
   if (listView === "grid") {
     const grid = document.createElement("div");
@@ -294,6 +386,11 @@ function paintGallery(): void {
       const open = document.createElement("button");
       open.type = "button";
       open.className = "item-card-open";
+      open.setAttribute(
+        "aria-label",
+        `打开${item.kind === "image" ? "长截图" : "录制"} ${item.name}`,
+      );
+      open.title = item.name;
       const preview = document.createElement("div");
       preview.className = "item-card-preview thumb";
       fillThumb(preview, cachedThumbs[item.id], item.kind);
@@ -320,7 +417,7 @@ function paintGallery(): void {
       meta.className = "item-card-meta";
       meta.textContent =
         item.kind === "image"
-          ? `长截图 · ${formatDate(item.createdAt)}`
+          ? `${item.partial ? "部分截图" : "长截图"} · ${formatDate(item.createdAt)}`
           : `录制 · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}`;
       info.append(title, meta);
       foot.append(info, makeArmedDeleteButton(item, reload));
@@ -348,7 +445,7 @@ function paintGallery(): void {
       meta.className = "meta";
       meta.textContent =
         item.kind === "image"
-          ? `${item.width}×${item.height} · ${formatDate(item.createdAt)}`
+          ? `${item.partial ? "部分截图 · " : ""}${item.width}×${item.height} · ${formatDate(item.createdAt)}`
           : `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)} · ${formatDate(item.createdAt)}`;
       open.append(thumb, name, meta);
       open.addEventListener("click", () => {
@@ -360,6 +457,7 @@ function paintGallery(): void {
     wrap.append(card);
   }
 
+  appendMore();
   host.append(wrap);
 }
 
@@ -382,14 +480,35 @@ async function renderList(): Promise<void> {
   optBtn.setAttribute("aria-label", "设置");
   optBtn.innerHTML = ICONS.settings;
   optBtn.addEventListener("click", () => void send(MSG.UI_OPEN_OPTIONS));
-  headActions.append(optBtn);
+  const field = document.createElement("input");
+  field.type = "search";
+  field.id = "search";
+  field.value = search;
+  field.placeholder = "搜索已加载的结果";
+  field.setAttribute("aria-label", "按名称搜索已加载的结果");
+  field.addEventListener("input", () => {
+    search = field.value;
+    paintGallery();
+    host.scrollTop = 0;
+  });
+  headActions.append(field, optBtn);
 
   releaseThumbUrls();
-  cachedItems = await listItems(50).catch(() => []);
-  cachedThumbs = await loadThumbUrls(cachedItems.map((item) => item.id)).catch(
-    (): Record<string, string> => ({}),
+  try {
+    const page = await listItems(listLimit + 1);
+    moreAvailable = page.length > listLimit;
+    cachedItems = page.slice(0, listLimit);
+  } catch {
+    field.disabled = true;
+    showProblem("无法读取本地结果，请重新加载。", true);
+    return;
+  }
+  cachedThumbs = await loadThumbUrls(cachedItems).catch((): Record<string, string> => ({}));
+  setHeader(
+    "全部结果",
+    `${moreAvailable ? "已加载 " : ""}${cachedItems.length} 项 · 仅存在本机`,
+    false,
   );
-  setHeader("全部结果", `${cachedItems.length} 项 · 仅存在本机`, false);
   paintGallery();
 }
 
@@ -452,18 +571,29 @@ function buildDetailHeadActions(item: StoredItem): void {
   $("back").hidden = false;
   const headActions = $("headActions");
   headActions.replaceChildren();
+  const help = document.createElement("button");
+  help.type = "button";
+  help.className = "link-btn";
+  help.textContent = item.kind === "image" ? "如何重截" : "如何重录";
+  help.addEventListener("click", () => {
+    const dialog = $<HTMLDialogElement>("confirmDialog");
+    $("dialogTitle").textContent = help.textContent!;
+    $("dialogBody").textContent =
+      `回到原网页，点击浏览器工具栏中的长卷图标，${item.region || item.source === "region" ? "选择「框选」，" : ""}再点「${item.kind === "image" ? "长截图" : "录制"}」。`;
+    $("dialogCancel").textContent = "知道了";
+    $("dialogConfirm").hidden = true;
+    dialog.addEventListener(
+      "close",
+      () => {
+        $("dialogCancel").textContent = "取消";
+        $("dialogConfirm").hidden = false;
+      },
+      { once: true },
+    );
+    dialog.showModal();
+  });
   headActions.append(
-    item.kind === "image"
-      ? toolButton(
-          "重截",
-          "redo",
-          () => void send(MSG.UI_CAPTURE, { mode: item.region ? "region" : "full" }),
-        )
-      : toolButton(
-          "重录",
-          "redo",
-          () => void send(MSG.UI_RECORD, { source: item.source ?? "tab" }),
-        ),
+    help,
     toolButton(
       "删除",
       "trash",
@@ -478,14 +608,16 @@ async function buildStage(): Promise<void> {
   const host = viewer();
   host.className = "viewer";
   host.replaceChildren();
+  for (const entry of images) URL.revokeObjectURL(entry.img.src);
   images = [];
 
-  output.forEach((blob) => {
+  output.forEach((blob, index) => {
     const wrap = document.createElement("div");
     wrap.className = "img-wrap";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(blob);
     img.draggable = false;
+    img.alt = output.length > 1 ? `长截图第 ${index + 1} 段` : "长截图预览";
     wrap.append(img);
     host.append(wrap);
     images.push({ wrap, img, nw: 0, nh: 0 });
@@ -493,9 +625,7 @@ async function buildStage(): Promise<void> {
 
   await Promise.all(
     images.map((entry) =>
-      typeof entry.img.decode === "function"
-        ? entry.img.decode().catch(() => undefined)
-        : Promise.resolve(),
+      typeof entry.img.decode === "function" ? entry.img.decode() : Promise.resolve(),
     ),
   );
   for (const entry of images) {
@@ -526,11 +656,12 @@ function paintCrop(
 function beginAnnotation(): void {
   if (cropMode) endCrop();
   annotator.activate();
+  $("toolbar").querySelector<HTMLElement>("button")?.focus();
   notice("已进入标注模式，按 1–5 切工具，Esc 完成");
 }
 
 async function copyComposed(): Promise<void> {
-  const [blob] = await annotator.composite(output);
+  const [blob] = await annotator.composite(output.slice(0, 1));
   if (blob) await copyToClipboard(blob);
 }
 
@@ -547,7 +678,7 @@ function beginCrop(): void {
     notice("这张图已有标注，请先下载或清除标注再裁剪");
     return;
   }
-  if (output.length > 1) notice("超高页分段时只裁剪当前第一段");
+  if (output.length > 1) return;
   cropMode = true;
   const first = images[0]!;
   const layer = document.createElement("div");
@@ -657,13 +788,14 @@ async function applyCrop(): Promise<void> {
   cropCleanup?.();
   cropCleanup = null;
   await buildStage();
-  notice(`已裁剪为 ${canvas.width} × ${canvas.height}`);
+  $("meta").textContent = `${canvas.width} × ${canvas.height} · 已裁剪`;
+  notice("预览已裁剪，下载可保存副本");
 }
 
 async function copyToClipboard(blob: Blob): Promise<void> {
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    notice("已复制到剪贴板");
+    notice(output.length > 1 ? "已复制首段到剪贴板" : "已复制到剪贴板");
   } catch (error) {
     notice(`复制失败：${String(error)}`);
   }
@@ -721,10 +853,23 @@ function buildToolbar(): void {
   actions.className = "result-actions";
   actions.append(
     toolButton("标注", "annotate", beginAnnotation),
-    toolButton("裁剪", "crop", beginCrop),
+    toolButton("裁剪", "crop", beginCrop, {
+      disabled: output.length > 1,
+      title: output.length > 1 ? "分段长图不支持裁剪" : "裁剪",
+    }),
     separator(),
-    toolButton("复制", "copy", () => void copyComposed(), { outlined: true }),
-    toolButton("下载 PNG", "download", () => void download(), { solid: true }),
+    toolButton(
+      output.length > 1 ? "复制首段" : "复制",
+      "copy",
+      () => void copyComposed().catch(() => notice("复制失败，请尝试下载")),
+      { outlined: true },
+    ),
+    toolButton(
+      output.length > 1 ? "下载全部 PNG" : "下载 PNG",
+      "download",
+      () => void download().catch(() => notice("导出失败，请重试")),
+      { solid: true },
+    ),
   );
   toolbar.append(zoom, spacer, actions);
   updateZoomLabel();
@@ -755,20 +900,28 @@ async function renderImage(item: StoredItem): Promise<void> {
   const rendered = await renderLongImage({
     frames: item.frames ?? [],
     blobs: item.blobs,
-    overlapPx,
+    overlapPx: item.overlapPx ?? overlapPx,
     region: item.region ?? null,
-    overflow: settings.overflow,
+    overflow: item.overflow ?? settings.overflow,
   });
   if (rendered.blobs.length === 0) {
-    notice("这些帧没能拼成图，请重截一次");
+    showProblem("没有可拼接的画面，请回原网页从工具栏重新截图。");
     return;
   }
   output = rendered.blobs;
   await buildStage();
 
-  if (rendered.segmentCount > 1) {
-    notice(`超过单张上限，已自动分成 ${rendered.segmentCount} 段`);
-  }
+  $("meta").textContent =
+    `${item.region ? "框选长截图" : "长截图"} · ${rendered.width} × ${rendered.height} · ${item.frames?.length ?? 0} 屏`;
+  const notes: string[] = [];
+  if (item.interrupted) notes.push("已提前停止，保留已截部分");
+  if (item.failedFrames) notes.push(`${item.failedFrames} 屏未截到`);
+  if (rendered.gaps.length) notes.push(`${rendered.gaps.length} 处缺口以斜纹标出`);
+  if (rendered.segmentCount > 1)
+    notes.push(`长图分为 ${rendered.segmentCount} 段，可复制首段或下载全部。分段图不支持裁剪`);
+  if ((item.overflow ?? settings.overflow) === "clip" && rendered.height < item.height)
+    notes.push("已按设置截到单张上限，末尾未导出");
+  resultNote(notes.join("。"));
 }
 
 async function download(): Promise<void> {
@@ -778,7 +931,7 @@ async function download(): Promise<void> {
     downloadBlob(blob, `${base}${final.length > 1 ? `-${index + 1}` : ""}.png`),
   );
   notice(
-    final.length > 1 ? `已导出 ${final.length} 段（超高页面自动分段）` : "已下载到本地（含标注）",
+    final.length > 1 ? `已请求下载 ${final.length} 段，请允许浏览器下载多个文件` : "已请求下载 PNG",
   );
 }
 
@@ -814,7 +967,7 @@ function renderVideo(item: StoredItem): void {
   const extension = item.mime.includes("mp4") ? "mp4" : "webm";
   setHeader(
     item.name,
-    `${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)} · ${extension.toUpperCase()}`,
+    `${item.source === "region" ? "框选录制" : item.source === "screen" ? "屏幕录制" : item.source === "tab" ? "标签页录制" : "录制"} · ${formatDuration(item.durationMs ?? 0)} · ${formatBytes(item.size)} · ${extension.toUpperCase()}`,
     true,
   );
   buildDetailHeadActions(item);
@@ -824,7 +977,16 @@ function renderVideo(item: StoredItem): void {
   host.className = "viewer";
   host.replaceChildren();
   const video = document.createElement("video");
+  if (!item.blobs[0]?.size) {
+    showProblem("录像没有可播放的内容，请回原网页从工具栏重新录制。");
+    return;
+  }
   video.controls = true;
+  video.setAttribute("aria-label", "录制预览");
+  video.addEventListener("error", () => {
+    resultNote("浏览器无法播放这段录像，可下载原文件后尝试本地播放。");
+    gifButton.disabled = true;
+  });
   video.src = URL.createObjectURL(item.blobs[0]!);
   host.append(video);
 
@@ -832,7 +994,7 @@ function renderVideo(item: StoredItem): void {
   toolbar.replaceChildren();
   const hint = document.createElement("span");
   hint.className = "toolbar-hint";
-  hint.textContent = `${item.width} × ${item.height} · 仅存在本机，到期自动清理`;
+  hint.textContent = `${item.width} × ${item.height} · 仅存在本机`;
   const spacer = document.createElement("span");
   spacer.className = "spacer";
   const actions = document.createElement("div");
@@ -844,6 +1006,7 @@ function renderVideo(item: StoredItem): void {
   if (!canExportGif(item.durationMs ?? 0)) {
     gifButton.disabled = true;
     gifButton.title = "GIF 仅支持 30 秒以内的片段";
+    hint.textContent += " · 仅 30 秒内可导出 GIF";
   }
   actions.append(
     gifButton,
@@ -855,7 +1018,7 @@ function renderVideo(item: StoredItem): void {
           item.blobs[0]!,
           `${safeName($("name").textContent || item.name)}.${extension}`,
         );
-        notice("已下载到本地");
+        notice("已请求下载录像");
       },
       { solid: true },
     ),
@@ -954,18 +1117,19 @@ async function init(): Promise<void> {
   const id = params.get("id");
   if (!id) {
     setHeader("没有指定结果", "", false);
-    $("viewer").replaceChildren();
+    showProblem("请从全部结果中选择截图或录制。");
     return;
   }
   const item = await getItem(id);
   if (!item) {
     setHeader("结果已经不在了", "", false);
-    $("viewer").replaceChildren();
-    notice("可能已被自动清理或删除，回到弹窗重新截一张即可");
+    showProblem("此结果可能已被清理或删除。要重新采集，请回到原网页点击工具栏中的长卷图标。");
     return;
   }
   if (item.kind === "image") await renderImage(item);
   else renderVideo(item);
 }
 
-void init().catch((error) => notice(`结果没能打开：${String(error)}`));
+void init().catch(() =>
+  showProblem("结果没能打开，请重新加载。若仍失败，请回原网页从工具栏重新采集。", true),
+);

@@ -1,13 +1,7 @@
 import { MSG, send } from "../shared/messages";
 import type { CaptureProgressPayload, SessionState, StatusPayload } from "../shared/messages";
-import type { FrameMeta, RecordSource } from "../shared/types";
+import type { FrameMeta } from "../shared/types";
 import { setRecordingBadge } from "./badge";
-
-/** 框选阶段记住「框完之后要做什么」，供 bg:regionResult 回来时接续。 */
-export interface PendingAction {
-  kind: "capture" | "record";
-  source?: RecordSource;
-}
 
 /** 一个浏览器同时只有一次采集 / 录制；这是全扩展唯一的会话状态。 */
 export interface BackgroundSession {
@@ -23,8 +17,10 @@ export interface BackgroundSession {
   overlapPx: number;
   lastGrabAt: number;
   lastError: string | null;
-  /** 框选进行中时的待办动作；框选结束（成功或取消）后清空。 */
-  pending: PendingAction | null;
+  selectionId: string | null;
+  recordNote: string;
+  secondsLeft: number;
+  showClicks: boolean;
 }
 
 export const session: BackgroundSession = {
@@ -39,7 +35,10 @@ export const session: BackgroundSession = {
   overlapPx: 80,
   lastGrabAt: 0,
   lastError: null,
-  pending: null,
+  selectionId: null,
+  recordNote: "",
+  secondsLeft: 0,
+  showClicks: false,
 };
 
 export function resetSession(): void {
@@ -53,7 +52,10 @@ export function resetSession(): void {
   session.framesMeta = [];
   session.lastGrabAt = 0;
   session.lastError = null;
-  session.pending = null;
+  session.selectionId = null;
+  session.recordNote = "";
+  session.secondsLeft = 0;
+  session.showClicks = false;
   // 所有结束路径（完成 / 丢弃 / 失败 / 标签页关闭）都走这里，角标单点清除。
   setRecordingBadge(false);
 }
@@ -65,6 +67,9 @@ export async function status(): Promise<StatusPayload> {
       : session.elapsedMs;
   return {
     state: session.state,
+    lastError: session.lastError,
+    recordNote: session.recordNote,
+    secondsLeft: session.secondsLeft,
     elapsedMs: elapsed,
     progress: session.progress,
     itemId: session.itemId,

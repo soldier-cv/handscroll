@@ -130,15 +130,23 @@ export interface StoredItem {
   gaps?: Gap[];
   /** 框选长图的裁切范围（设备像素换算前的 CSS px）。 */
   region?: Rect | null;
+  /** 老版本直接存了未裁的首屏，列表必须跳过。 */
+  regionThumbCropped?: boolean;
+  overlapPx?: number;
+  overflow?: Settings["overflow"];
+  interrupted?: boolean;
+  failedFrames?: number;
   durationMs?: number;
   size: number;
   mime: string;
-  /** 录制来源，供结果页「重录」沿用原来的来源。 */
+  /** 实际录制来源。 */
   source?: RecordSource;
 }
 
 /** 弹窗里"最近"列表用的轻量元数据，不读 Blob。 */
 export interface ItemSummary {
+  hideThumb?: boolean;
+  partial?: boolean;
   id: string;
   kind: ItemKind;
   name: string;
@@ -152,6 +160,8 @@ export interface ItemSummary {
 export function summarize(item: StoredItem): ItemSummary {
   return {
     id: item.id,
+    hideThumb: Boolean(item.region && !item.regionThumbCropped),
+    partial: Boolean(item.interrupted || item.failedFrames || item.gaps?.length),
     kind: item.kind,
     name: item.name,
     createdAt: item.createdAt,

@@ -1,5 +1,6 @@
 import type { CaptureProgressPayload, HudPayload } from "../shared/messages";
-import type { Rect } from "../shared/types";
+import { RegionPicker, type Selection } from "./selection";
+import { progressPercent } from "../capture/geometry";
 import { AnnotationLayer } from "./annotate";
 import { OVERLAY_CSS } from "./styles";
 
@@ -26,6 +27,7 @@ const HUD_ICONS = {
 
 /** 页内覆盖层。Shadow DOM 隔离，常驻复用（不销毁），结束时只隐藏。 */
 export class Overlay {
+  private picker = new RegionPicker();
   private host: HTMLDivElement | null = null;
   private root: ShadowRoot | null = null;
   private handlers: OverlayHandlers | null = null;
@@ -33,6 +35,7 @@ export class Overlay {
   private active: ActiveLayer = "none";
   private annotate: AnnotationLayer | null = null;
   private discardArmed = false;
+  private messageTimer: number | undefined;
   private discardTimer: number | null = null;
 
   mount(handlers: OverlayHandlers): void {
@@ -42,19 +45,34 @@ export class Overlay {
     host.id = "handscroll-overlay-host";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${OVERLAY_CSS}</style>
-      <div class="hs-layer hs-hidden" data-part="layer">
+      <div class="hs-tip" data-part="message" role="alert" hidden></div>
+      <div class="hs-layer hs-hidden" data-part="layer" tabindex="-1" role="dialog" aria-modal="true" aria-label="框选区域" aria-describedby="hs-hint">
         <div class="hs-dim"></div>
-        <div class="hs-rect" data-part="rect"><span class="hs-size" data-part="size"></span></div>
-        <div class="hs-tip">拖动框选要截 / 录的区域，按 <b>Esc</b> 取消</div>
+        <div class="hs-rect" data-part="rect">
+          <span class="hs-size" data-part="size" role="status"></span>
+          <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i>
+        </div>
+        <div class="hs-tip" data-part="tip"><span id="hs-hint" data-part="hint" role="status"></span>
+          <button class="hs-btn" data-part="reuse" hidden>沿用上次选区</button></div>
+        <div class="hs-choices" data-part="choices" hidden>
+          <div class="hs-options">
+            <button class="hs-btn" data-part="capture" aria-describedby="hs-scope">长截图</button>
+            <button class="hs-btn" data-part="record" aria-describedby="hs-scope">录制</button>
+            <button class="hs-btn" data-part="reselect">重选</button>
+            <button class="hs-btn" data-part="exit">取消 <span class="hs-meta">Esc</span></button>
+          </div>
+          <div id="hs-scope">长截图从框顶到页底，录制只取框内</div>
+          <div class="hs-meta">方向键移动 · Alt + 方向键调整大小</div>
+        </div>
       </div>
-      <div class="hs-capture hs-hidden" data-part="capture">
+      <div class="hs-capture hs-hidden" data-part="captureLayer">
         <div class="hs-scan"></div>
         <div class="hs-bar">
           <span class="hs-text" data-part="captureText">采集 0 / 0</span>
-          <span class="hs-track"><span class="hs-fill" data-part="captureFill"></span></span>
+          <span class="hs-track" data-part="track" role="progressbar" aria-label="长截图进度" aria-valuemin="0" aria-valuemax="100"><span class="hs-fill" data-part="captureFill"></span></span>
           <span class="hs-meta" data-part="captureMeta"></span>
           <span class="hs-meta" data-part="captureNote"></span>
-          <button class="hs-btn" data-act="cancel">取消</button>
+          <button class="hs-btn" data-act="cancel">停止并保留</button>
         </div>
       </div>
       <div class="hs-hud-wrap hs-hidden" data-part="hud">
@@ -130,6 +148,21 @@ export class Overlay {
     let offsetX = 0;
     let offsetY = 0;
 
+    const reposition = (x: number, y: number) => {
+      const rect = bar.getBoundingClientRect();
+      const maxX = Math.max(8, innerWidth - rect.width - 8);
+      const maxY = Math.max(8, innerHeight - rect.height - 8);
+      bar.style.left = Math.round(Math.max(8, Math.min(maxX, x))) + "px";
+      bar.style.top = Math.round(Math.max(8, Math.min(maxY, y))) + "px";
+    };
+    const repositionHud = () => {
+      if (this.active !== "hud" || !bar.classList.contains("hs-dragged")) return;
+      const rect = bar.getBoundingClientRect();
+      reposition(rect.left, rect.top);
+    };
+    window.addEventListener("resize", repositionHud);
+    new ResizeObserver(repositionHud).observe(bar);
+
     grip.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
@@ -145,13 +178,7 @@ export class Overlay {
 
     grip.addEventListener("pointermove", (event) => {
       if (!dragging) return;
-      const rect = bar.getBoundingClientRect();
-      const maxX = Math.max(8, window.innerWidth - rect.width - 8);
-      const maxY = Math.max(8, window.innerHeight - rect.height - 8);
-      const x = Math.max(8, Math.min(maxX, event.clientX - offsetX));
-      const y = Math.max(8, Math.min(maxY, event.clientY - offsetY));
-      bar.style.left = `${Math.round(x)}px`;
-      bar.style.top = `${Math.round(y)}px`;
+      reposition(event.clientX - offsetX, event.clientY - offsetY);
     });
 
     const endDrag = (event: PointerEvent) => {
@@ -195,14 +222,29 @@ export class Overlay {
   }
 
   private showOnly(which: ActiveLayer): void {
+    this.part("message").hidden = true;
     this.active = which;
     for (const name of ["layer", "capture", "hud"] as const) {
-      this.part(name).classList.toggle("hs-hidden", name !== which);
+      this.part(name === "capture" ? "captureLayer" : name).classList.toggle(
+        "hs-hidden",
+        name !== which,
+      );
     }
     if (which !== "hud") this.disarmDiscard();
   }
 
+  showMessage(text: string): void {
+    const message = this.part("message");
+    message.textContent = text;
+    message.hidden = false;
+    window.clearTimeout(this.messageTimer);
+    this.messageTimer = window.setTimeout(() => {
+      message.hidden = true;
+    }, 5000);
+  }
+
   hideAll(): void {
+    this.picker.cancel();
     this.showOnly("none");
   }
 
@@ -230,97 +272,20 @@ export class Overlay {
     }
   }
 
-  /** 框选：返回视口坐标的矩形；Esc / 右键取消返回 null。 */
-  selectRegion(): Promise<Rect | null> {
+  selectRegion(mode: Selection["mode"]): Promise<Selection | null> {
+    this.picker.cancel();
     this.restoreVisibility();
     this.showOnly("layer");
-    const layer = this.part("layer");
-    const box = this.part("rect");
-    const label = this.part("size");
-
-    return new Promise((resolve) => {
-      let start: { x: number; y: number } | null = null;
-      let current: Rect | null = null;
-
-      const cleanup = () => {
-        layer.removeEventListener("pointerdown", onDown);
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("keydown", onKey, true);
-        layer.removeEventListener("contextmenu", onContext);
-        layer.classList.remove("hs-selecting");
-        box.classList.remove("on");
-        label.classList.remove("hs-size-inside");
-        this.hideAll();
-      };
-      const finish = (value: Rect | null) => {
-        cleanup();
-        resolve(value);
-      };
-      const onDown = (event: PointerEvent) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        start = { x: event.clientX, y: event.clientY };
-        current = null;
-        layer.classList.add("hs-selecting");
-        box.classList.add("on");
-        box.style.left = `${start.x}px`;
-        box.style.top = `${start.y}px`;
-        box.style.width = "0px";
-        box.style.height = "0px";
-        label.classList.toggle("hs-size-inside", start.y < 36);
-        label.textContent = `0 × 0 · DPR${window.devicePixelRatio || 1}`;
-      };
-      const onMove = (event: PointerEvent) => {
-        if (!start) return;
-        event.preventDefault();
-        const x = Math.max(0, Math.min(event.clientX, window.innerWidth));
-        const y = Math.max(0, Math.min(event.clientY, window.innerHeight));
-        current = {
-          x: Math.round(Math.min(start.x, x)),
-          y: Math.round(Math.min(start.y, y)),
-          width: Math.round(Math.abs(x - start.x)),
-          height: Math.round(Math.abs(y - start.y)),
-        };
-        box.style.left = `${current.x}px`;
-        box.style.top = `${current.y}px`;
-        box.style.width = `${current.width}px`;
-        box.style.height = `${current.height}px`;
-        label.classList.toggle("hs-size-inside", current.y < 36);
-        label.textContent = `${current.width} × ${current.height} · DPR${window.devicePixelRatio || 1}`;
-      };
-      const onUp = () => {
-        if (!start || !current) {
-          finish(null);
-          return;
-        }
-        finish(current.width >= 24 && current.height >= 24 ? current : null);
-      };
-      const onKey = (event: KeyboardEvent) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          finish(null);
-        }
-      };
-      const onContext = (event: Event) => {
-        event.preventDefault();
-        finish(null);
-      };
-
-      layer.addEventListener("pointerdown", onDown);
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("keydown", onKey, true);
-      layer.addEventListener("contextmenu", onContext);
-    });
+    return this.picker.select(this.part("layer"), mode, () => this.showOnly("none"));
   }
 
   showCapture(progress: CaptureProgressPayload, note = "请保持这个标签页在前台"): void {
     this.restoreVisibility();
     this.showOnly("capture");
     this.part("captureText").textContent = `采集 ${progress.done} / ${progress.total}`;
-    this.part("captureFill").style.width =
-      `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%`;
+    const percent = progressPercent(progress.done, progress.total);
+    this.part("captureFill").style.width = percent + "%";
+    this.part("track").setAttribute("aria-valuenow", String(percent));
     this.part("captureMeta").textContent = `${progress.width} × ${progress.height}`;
     this.part("captureNote").textContent = note;
   }
@@ -368,6 +333,7 @@ export class Overlay {
   }
 
   destroy(): void {
+    this.picker.cancel();
     this.disarmDiscard();
     this.host?.remove();
     this.host = null;
