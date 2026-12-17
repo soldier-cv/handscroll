@@ -83,10 +83,14 @@ def seal_markup(icon_body: str, left: float, bottom: float, size: float, color: 
     新版图标是「mask + 空心印框 + 实心 R」，不是单条 path；整段嵌进来，
     只把靛蓝替换成当前组合需要的颜色（mask 的黑白不参与换色）。
     """
-    scale = size / 176.0
-    sx = left - 40 * scale
-    sy = bottom + 216 * scale  # 翻转前是 y 向上：216 那条边落在 bottom + size
-    body = icon_body.replace("#3B5BDB", color)
+    # 当前母版是 1024 画布上的展开长卷，可见方块大约在 100..924。
+    scale = size / 824.0
+    sx = left - 100 * scale
+    sy = bottom + 919 * scale
+    if color == PAPER:
+        body = icon_body.replace("#353F90", PAPER).replace("#FFFFFF", INK).replace("#ffffff", INK)
+    else:
+        body = icon_body
     indented = "\n".join(f"      {line}" for line in body.splitlines())
     return (
         f'    <g transform="translate({fmt(sx)} {fmt(sy)}) scale({fmt(scale)} {fmt(-scale)})">\n'
