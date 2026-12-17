@@ -62,8 +62,8 @@ function sealMask() {
   const glyph = [roundRect(LETTER.stem), roundRect(LETTER.bowl), LETTER.leg].join(" ");
   return `<mask id="seal-cut">
     <rect width="256" height="256" fill="#ffffff"/>
-    <path fill="#000000" d="${glyph}"/>
-    <path fill="#ffffff" d="${roundRect(LETTER.hole)}"/>
+    <path transform="translate(7 0)" fill="#000000" d="${glyph}"/>
+    <path transform="translate(7 0)" fill="#ffffff" d="${roundRect(LETTER.hole)}"/>
   </mask>`;
 }
 
@@ -76,8 +76,8 @@ function letterMask() {
   ].join(" ");
   return `<mask id="r-cut">
     <rect width="256" height="256" fill="#000000"/>
-    <path fill="#ffffff" d="${glyph}"/>
-    <path fill="#000000" d="${roundRect(LETTER.hole)}"/>
+    <path transform="translate(7 0)" fill="#ffffff" d="${glyph}"/>
+    <path transform="translate(7 0)" fill="#000000" d="${roundRect(LETTER.hole)}"/>
   </mask>`;
 }
 
