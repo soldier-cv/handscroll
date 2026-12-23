@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 from fontTools.pens.boundsPen import BoundsPen
@@ -77,16 +78,26 @@ def union(boxes):
     return (xs0, ys0, xs1, ys1)
 
 
+def split_icon(icon_body: str) -> tuple[str, str]:
+    """拆出图标的渐变 defs 与其余绘制内容，供印面与组合复用。"""
+    match = re.search(r"<defs>.*?</defs>", icon_body, re.S)
+    if not match:
+        return "", icon_body.strip()
+    rest = (icon_body[: match.start()] + icon_body[match.end() :]).strip()
+    return match.group(0).strip(), rest
+
+
 def seal_markup(icon_body: str, left: float, bottom: float, size: float, color: str) -> str:
     """把 256 栅格里的印（40..216）摆到 left/bottom、边长 size 的位置。
 
-    新版图标是「mask + 空心印框 + 实心 R」，不是单条 path；整段嵌进来，
-    只把靛蓝替换成当前组合需要的颜色（mask 的黑白不参与换色）。
+    墨色组合保留图标的多色渐变印面；纸色（反白）组合把印面换成单色。
     """
     scale = size / 176.0
     sx = left - 40 * scale
     sy = bottom + 216 * scale  # 翻转前是 y 向上：216 那条边落在 bottom + size
-    body = icon_body.replace("#3B5BDB", color).replace("url(#multi)", color)
+    body = icon_body.replace("#3B5BDB", color)
+    if color != INK:
+        body = body.replace("url(#multi)", color)
     indented = "\n".join(f"      {line}" for line in body.splitlines())
     return (
         f'    <g transform="translate({fmt(sx)} {fmt(sy)}) scale({fmt(scale)} {fmt(-scale)})">\n'
@@ -95,7 +106,9 @@ def seal_markup(icon_body: str, left: float, bottom: float, size: float, color: 
     )
 
 
-def build(font: TTFont, icon_body: str, layout: str, color: str, title: str) -> str:
+def build(
+    font: TTFont, icon_body: str, layout: str, color: str, title: str, top_defs: str = ""
+) -> str:
     """layout: h / v / word."""
     runs = glyph_runs(font, WORD, TRACKING)
 
@@ -135,6 +148,7 @@ def build(font: TTFont, icon_body: str, layout: str, color: str, title: str) -> 
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {fmt(width)} {fmt(height)}" '
         f'width="{fmt(width)}" height="{fmt(height)}" role="img" aria-label="{title}">\n'
         f"  <title>{title}</title>\n"
+        f"{top_defs}"
         f'  <g transform="translate({fmt(shift_x)} {fmt(shift_y)}) scale(1 -1)">\n'
         f"{body}\n"
         "  </g>\n"
@@ -161,6 +175,8 @@ def main() -> None:
     # 取 <title> 之后、</svg> 之前的整段（mask + 印框 + 字母）
     icon_body = icon.split("</title>", 1)[1].rsplit("</svg>", 1)[0].strip()
 
+    defs, icon_body = split_icon(icon_body)
+
     outputs = {}
     for layout, base, title in (
         ("h", "handscroll-lockup-h", "长卷 handscroll · 横排组合标志"),
@@ -168,10 +184,13 @@ def main() -> None:
         ("word", "handscroll-wordmark", "长卷 · 字标"),
     ):
         for suffix, color in (("", INK), ("-paper", PAPER)):
-            outputs[f"{base}{suffix}.svg"] = build(font, icon_body, layout, color, title)
+            top_defs = f"  {defs}\n\n" if layout != "word" and color == INK and defs else ""
+            outputs[f"{base}{suffix}.svg"] = build(
+                font, icon_body, layout, color, title, top_defs
+            )
 
     for name, content in outputs.items():
-        (HERE / name).write_text(content, encoding="utf-8")
+        (HERE / name).write_text(content, encoding="utf-8", newline="\n")
 
     print("wrote " + ", ".join(outputs))
 
