@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 ROOT="$(git rev-parse --show-toplevel)"
 for py in python3 python; do
-  if command -v "$py" >/dev/null 2>&1; then
+  # Windows 的 python3 可能只是应用商店占位（--version 直接失败），跳过试下一个。
+  if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
     exec "$py" "$ROOT/scripts/check-commit-msg.py" "$1"
   fi
 done
