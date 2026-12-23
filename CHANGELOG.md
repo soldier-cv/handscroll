@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## v1.2.16 - 2026-12-23
+
+### Changed
+
+- **应用标志恢复为挖空 R 方印**：印面改为蓝紫到暖珊瑚的多色渐变，重新导出 16/32/48/128/512 PNG、favicon 与横竖组合；横竖组合保留渐变印面，深色底反白版只换纸色。
+
+### Fixed
+
+- **组合标志生成器与母版不一致**：`build-lockup.py` 重新生成时会丢掉墨色组合的渐变印面、在反白版残留未用渐变定义，并在 Windows 写出 CRLF；现已与仓库内 SVG 逐字节一致。
+- **格式校验失败**：补齐 `entrypoints/offscreen.html` 与 `entrypoints/options/index.html` 的 favicon 链接缩进，`npm run check` 全绿。
+- **Windows 提交钩子静默失败**：`.githooks/commit-msg` 先探测 `python3 --version`，跳过应用商店占位后回退到 `python`，提交说明检查不再返回空错误。
+
 ## v1.2.15 - 2026-12-14
 
 ### Changed
