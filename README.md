@@ -4,190 +4,149 @@
 
 # 长卷 · handscroll
 
-一个 Chrome / Edge 扩展：**同一个框，两种产物**。框选一次，要静态证据就自动滚到底拼成一张长图，要过程证据就录一段视频，不必重框。
+[![Latest Release](https://img.shields.io/github/v/release/soldier-cv/handscroll?label=Release)](https://github.com/soldier-cv/handscroll/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Browser](https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20(MV3)-informational)](#安装)
 
-所有内容纯本地处理：不上传、不联网、不需要账号。界面里也不会出现账号、同步、上传、云端这些词。
+**纯本地的长截图与框选录屏浏览器扩展（Chrome / Edge）。** 同一个选区，两种产物：框选一次，需要静态证据就自动滚到底拼成一张长图，需要过程证据就录一段视频，无需重复框选。所有内容纯本地处理——不上传、不联网、不需要账号。
 
-## 是什么 / 解决什么问题
+[下载最新版本（GitHub）](https://github.com/soldier-cv/handscroll/releases/latest) · [国内镜像（Gitee）](https://gitee.com/huaxudong/handscroll/releases) · [快速安装](#安装) · [设置说明](#配置)
 
-网页比屏幕高时，系统截图只能给一屏；手工滚动拼图会有缝隙、重复、错位，开发者工具的 full-size screenshot 对懒加载、吸顶栏、无限滚动都不友好。录屏则是同一件事的另一面：页面里"点了哪里、发生了什么"一屏说不清，系统录屏又会把浏览器边框、桌面、消息通知一起录进去。
+<p align="center">
+  <img src="docs/screenshots/popup.png" alt="长卷扩展弹窗：支持整页与框选切换、一键长截图与录制、查看最近本地记录" width="340" />
+</p>
 
-长卷把这两件事合成一次框选：
+<details>
+<summary>查看设置页预览</summary>
+
+![长卷设置页：可配置长截图采集速度、吸顶栏处理、超高页分段以及录制来源、音频、清晰度与帧率](docs/screenshots/options.png)
+
+</details>
+
+## 核心特性
+
+- **同一选区，长图与录屏兼得**：框选一次即可在框边直接选择「截到页底」或「录制框内」，支持方向键微调选区。
+- **稳健的自动滚动拼接**：支持像素对齐拼接、吸顶栏临时隐藏与还原、超高页自动分段，减少重影与断层。
+- **低内存本地落库**：录制分片边录边写入浏览器本地 IndexedDB（内存仅保留约 2 MB 缓冲），长时间录制不撑爆内存。
+- **最小权限、完全离线**：不申请 `<all_urls>` 常驻权限，页内脚本按需注入；无 CDN、无遥测、无云端上传。
+- **独立结果工作台**：采集完成后自动打开结果页，支持长图缩放、拖拽、裁剪、复制、下载以及录像回放与历史管理。
+
+## 是什么
+
+网页比屏幕高时，系统截图只能截一屏，手工拼图容易错位，开发者工具整页截图对懒加载和吸顶栏又不友好；而系统录屏会把浏览器边框、桌面和弹窗通知一并录进去。
+
+长卷把这两类高频取证需求合并进一次克制的浏览器交互：
 
 | 能力 | 来源 | 产出 |
 | --- | --- | --- |
 | 长截图 · 整页 | 逐屏滚动 + 像素对齐拼接 | PNG（超高页自动分段）/ 剪贴板 |
 | 长截图 · 框选 | 从框顶滚到页面底部，横向裁到框宽 | PNG |
-| 录制 · 标签页 | `chrome.tabCapture` + offscreen document | 只含页面内容的 WebM |
-| 录制 · 屏幕 | `getDisplayMedia`（系统选择器） | 整屏 / 选定窗口 |
-| 录制 · 框选 | 全幅采集后按矩形实时裁切 | 精确尺寸的视频 |
+| 录制 · 标签页 | `chrome.tabCapture` + offscreen document | 仅含页面内容的 WebM |
+| 录制 · 屏幕 | `getDisplayMedia`（系统选择器） | 整屏 / 选定窗口 WebM |
+| 录制 · 框选 | 全幅采集后按矩形实时裁切 | 精确尺寸的 WebM 视频 |
 
-录制分片边录边写本地 IndexedDB（内存只留约 2 MB 缓冲），长时间录制不会撑爆内存；成品不经过消息通道，只在扩展自己的库里流转。
-
-需求基线见 [`docs/requirements.md`](docs/requirements.md)，界面规格见 [`docs/design.md`](docs/design.md)，标志与用色见 [`docs/identity.md`](docs/identity.md)，交互默认值见 [`docs/interaction.md`](docs/interaction.md)，场景与录制配置见 [`docs/scenarios.md`](docs/scenarios.md)，实现结构见 [`docs/architecture.md`](docs/architecture.md)。
+- **适用场景**：产品文档归档、Bug 复现取证、长页面保存、干净的网页演示录屏。
+- **明确边界**：纯本地浏览器扩展，不提供云端同步、账号体系或在线分享链接。
 
 ## 快速开始
 
-环境：Node ≥ 24（维护期 LTS）；仓库本地在 24.19.0 上开发，CI 与发布流水线锁定 Node 26.14.0（当前 Active LTS）。
+## 安装
 
-```bash
-npm install
-npm run check          # typecheck + lint + format:check + test + build
-npm run zip            # 产出 .output/handscroll-1.2.16-chrome.zip
-```
+> **重要提示**：未打包扩展的 ID 由**目录路径**决定；路径一变，扩展 ID 会变化，导致设置与本地历史（IndexedDB）无法读取。请务必解压到一个**固定目录**，以后升级直接覆盖同一目录即可。
 
-**安装（三行，目录固定后就别再动）**
+### 1. 下载发行包
 
-未打包扩展的 ID 由**目录路径**决定；路径一变，扩展 ID 变，设置与已存的结果（IndexedDB）会全部读不到。所以不要直接加载 `.output/chrome-mv3`（那是构建产物，会被重建），先解压到一个固定目录：
+从 [GitHub Releases](https://github.com/soldier-cv/handscroll/releases/latest)（或国内镜像 [Gitee Releases](https://gitee.com/huaxudong/handscroll/releases)）下载最新的 `handscroll-<version>-chrome.zip`。
+
+### 2. 解压到固定目录
+
+**Windows（PowerShell）**：
 
 ```powershell
-# 本地构建后直接解压到固定目录（在仓库根目录执行）
-New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\handscroll" | Out-Null
-Expand-Archive .output\handscroll-1.2.16-chrome.zip -DestinationPath "$env:LOCALAPPDATA\handscroll" -Force
+$dest = "$env:LOCALAPPDATA\handscroll"
+New-Item -ItemType Directory -Force $dest | Out-Null
+Expand-Archive .\handscroll-<version>-chrome.zip -DestinationPath $dest -Force
 ```
 
-从 Release 升级时，直接复制设置页给出的下载命令执行即可：包会下到按版本（有 sha256 时按哈希）命名的临时文件，校验通过才解压；下载失败就停在原地，不会用上一次留在 `%TEMP%` 的旧包覆盖当前扩展。**目标目录始终是同一个** `%LOCALAPPDATA%\handscroll`。
-
-然后浏览器打开 `chrome://extensions`（Edge 是 `edge://extensions`）：右上角开「开发者模式」→「加载已解压的扩展程序」→ 选 `%LOCALAPPDATA%\handscroll`（目录里要能直接看到 `manifest.json`）。装好后工具栏出现印式图标即可用。
-
-**日常使用**
-
-- 点工具栏图标。选「整页」可直接点「长截图」或「录制」；选「框选」只有「开始框选」一个入口。拖出选区后，在框边选「截到页底」「录制框内」或「重选」。默认按 Enter 截到页底。设置中的录制来源若是「框选」，弹窗会默认打开框选；手动切回整页后，「录制」使用当前标签页。
-- 框选时按方向键微调，按 `Esc` 取消；采集中按 `Esc` 停止并保留已截画面。重新打开弹窗可看到当前状态；录制中仍可正常点击和滚动网页。
-- 完成后自动打开结果页。单段长图可预览、裁剪、复制和下载；超长多段图可复制首段、下载全部，不能整体裁剪。录像可播放和下载；「全部」看历史，默认保留 7 天，可在设置里调整。
-- 升级：设置页 →「更新」→「立即检查」，只读查询 GitHub / Gitee Releases（Gitee 优先）；有新版本就复制下载命令到 PowerShell 执行，再点「打开扩展管理页」在那里点刷新。也可直接打开下载页：<https://gitee.com/huaxudong/handscroll/releases>（国内）/ <https://github.com/soldier-cv/handscroll/releases>
-
-验证改动的完整命令：
+**macOS / Linux**：
 
 ```bash
-npm run check        # typecheck + lint + format:check + test + build
+mkdir -p ~/.local/share/handscroll
+unzip -o handscroll-<version>-chrome.zip -d ~/.local/share/handscroll
 ```
 
-单独跑：
+### 3. 在浏览器中加载扩展
 
-```bash
-npm run typecheck    # tsc --noEmit
-npm run lint         # oxlint
-npm run format       # prettier --write
-npm run test         # vitest run
-npm run build        # wxt build
-npm run zip          # wxt zip，产出可分发的 zip
-```
+1. 打开 `chrome://extensions`（Edge 打开 `edge://extensions`）。
+2. 打开右上角「开发者模式」。
+3. 点击「加载已解压的扩展程序」，选择上一步解压好的固定目录（目录内应直接包含 `manifest.json`）。
+4. **看到什么算成功**：浏览器工具栏出现长卷印式图标，点击即可弹出「整页 / 框选」操作面板。
 
-## 技术栈与版本
+### 日常使用
 
-开工前用 `npm view <pkg> version` 逐个核对过当前 latest（2026-11-15）：
+- **整页操作**：点击工具栏图标，在「整页」模式下直接点击「长截图」或「录制」。
+- **框选操作**：切换到「框选」→「开始框选」，拖出选区后在框边选择「截到页底」「录制框内」或「重选」（默认按 `Enter` 截到页底，方向键微调，`Esc` 取消或中止采集并保留已截画面）。
+- **查看与导出**：完成后自动打开结果页，可预览、裁剪、复制或下载；点击「全部」查看历史记录（默认保留 7 天）。
+- **检查更新**：在设置页「更新」中点击「立即检查」（只读查询 Releases，Gitee 优先、GitHub 复核）；有新版时复制升级命令覆盖原固定目录，再到扩展管理页点「重新加载」。
 
-| 工具 | 版本 | 用途 |
-| --- | --- | --- |
-| TypeScript | 7.0.2 | 全量类型检查（`tsc --noEmit`） |
-| WXT | 0.21.5 | MV3 清单生成、多入口打包 |
-| Vite | 8.3.8 | 构建 |
-| Vitest | 5.1.0 | 纯函数单测 |
-| oxlint | 1.93.0 | lint |
-| Prettier | 3.10.1 | 格式 |
-| `@types/chrome` | 0.3.7 | Chrome API 类型 |
-| `fake-indexeddb` | 6.2.8 | 单测里替身 IndexedDB（验证分片落库） |
+> 如需从源码自行构建与打包，请参阅 [开发与构建指南](docs/development.md)。
 
-**为什么 lint 用 oxlint 而不是 ESLint**：TypeScript 7 的 npm 包只带原生 `tsc`，不再导出编译器 JS API；`typescript-eslint@8.72.2` 的 peer 明确要求 `typescript <6.1.0`，装不上。oxlint 自带 TS 解析器，不依赖 TypeScript 运行时。类型安全交给 `tsc`，风格交给 oxlint + Prettier。
+## 部署
 
-**为什么用 WXT**：MV3 有 service worker、弹窗、选项页、结果页、offscreen document、按需注入脚本六种入口，手写 Vite 多入口与清单很容易漏；WXT 按 `entrypoints/` 目录约定自动生成。
+长卷为纯前端浏览器扩展，**无需部署任何服务端**。个人与团队使用只需分发 Release 中的 `handscroll-<version>-chrome.zip` 并按上方 [安装](#安装) 步骤加载即可。
 
-## 目录
-
-```text
-handscroll/
-  entrypoints/
-    background.ts          service worker：编排、抓帧、状态广播
-    injected.ts            按需注入的页内脚本（不在 content_scripts 里）
-    popup/                 弹窗 S01 / S02 / S03
-    options/               设置 S10
-    result/                结果 S08 / S09 与「全部结果」
-    offscreen.html         录制后台（持有 MediaStream）
-  src/
-    shared/                types / messages / settings / db（IndexedDB）/ update
-    background/            采集与录制的编排、会话状态、更新检查
-    content/               Shadow DOM 覆盖层、框选、自动滚动采集
-    capture/               geometry（纯函数）/ stitch（canvas 拼接）
-    recorder/              audio-plan.ts（3 源 × 4 档音频决策，纯函数）
-    offscreen/             MediaRecorder、屏幕 / 标签页 / 框选裁切
-    ui/                    tokens.css / app.css（克制的 Material Design 3）
-  tests/                   6 个测试文件（几何 / 设置 / db / 音频 / 版本 / 后台更新）
-  .github/workflows/       ci.yml（校验）/ release.yml（GitHub + Gitee 发版）/ sync-gitee.yml（源码镜像）
-  assets/logo/             标志母版、生成器、过程稿
-  assets/icons/            16/32/48/128/512 PNG（源）
-  public/icons/            构建时复制到扩展包里的图标
-  docs/                    需求、界面、交互、标志、场景配置、架构、参考
-```
-
-`public/` 只放运行时真正会加载的图标与 favicon；设计过程稿留在 `assets/` 里，不打进扩展包。
-
-## 部署 / 分发
-
-**三条 GitHub Actions 流水线，按交付物分工**（`project-repo-standards`）：
-
-| 流水线 | 触发 | 目标 |
-| --- | --- | --- |
-| `.github/workflows/ci.yml` | push `main` / PR / 手动 | 只跑 `npm run check`，不发版 |
-| `.github/workflows/release.yml` | tag `v*` / 手动 | `check` + `zip` → GitHub Release + Gitee Release（同一个 zip） |
-| `.github/workflows/sync-gitee.yml` | push `main` / 手动 | 源码镜像到 Gitee，供国内克隆 |
-
-版本号真源是 `package.json` 与 `wxt.config.ts` 的 `manifest.version`，两处必须一致；`release.yml` 再校验 **tag = package.json = wxt.config.ts = 产物 manifest**，任一不符就硬失败。Release 说明取 `CHANGELOG.md` 对应版本那一节（未归档则退回 `Unreleased`）。内网 `/res` 分发链（`.woodpecker.yml` + `tools/ci/`）已完全下线。
-
-本地复现发版产物：
-
-```bash
-npm run check
-npm run zip          # .output/handscroll-1.2.16-chrome.zip，与 Release 附件同名
-```
-
-**Gitee 镜像**：GitHub 仓库 `soldier-cv/handscroll`（[Releases](https://github.com/soldier-cv/handscroll/releases)），Gitee 仓库 `huaxudong/handscroll`（[Releases](https://gitee.com/huaxudong/handscroll/releases)）。镜像需要 GitHub 仓库 Secrets 里的 `GITEE_TOKEN`（Gitee 私人令牌，需 `repo` 权限）；缺失时 `release.yml` 用 `::error::` 标注并跳过镜像，GitHub Release 照常建成，但国内用户拿不到高速通道。
-
-**升级是本地的，不是云服务**：扩展按 `optional_host_permissions` 申请 `https://gitee.com/*`、`https://api.github.com/*`、`https://github.com/*`，默认安装零网络权限；用户在设置页「更新」分组点「立即检查」时才授予并发出只读 GET。**Gitee 优先、GitHub 降级**：无论 Gitee 报「有更新」还是「已是最新」，都会用 GitHub 短超时复核——权威源更高就采用权威源，同版本且 GitHub 带 `digest` 时把摘要并进 Gitee 下载命令，复核失败维持镜像结论并标明仅确认到的来源；两条 API 都不通时走 GitHub Releases 页面跟随 302 读 tag。只取版本元数据，不上传任何画面、音频或结果；下载命令里的 URL 由固定仓库 + 校验过的 tag 拼出，不采信响应里的链接。不授权也能直接打开下载页手动更新。
-
-**浏览器判别**：升级检查会从 `navigator.userAgent` 判别 Chrome / Edge 还是 Firefox，据此从 Release 资产里挑 `-chrome.zip` 或 `-firefox.zip`（优先当前浏览器，没有则退回 Chrome）。目前只发布 Chromium 构建——`chrome.tabCapture` 和 `chrome.offscreen` 是 Chromium 专有 API，Firefox 装得上也不能录制；Firefox 用户因此只会看到「有新版本 + Firefox 适配中」，不会拿到一条装不上的下载命令。状态行会显示判别结果。
-
-**未打包扩展不能改写自身文件**，Windows 版 Chrome 也不允许自助 `.crx` 静默更新，所以升级是「检查版本 → 复制命令 → 人执行 → 重新加载」四步，不是静默自更新。注意重新加载只是载入**当前**目录里的文件，不会下载或解压新包——必须先执行下载命令把 zip 解压覆盖到 `%LOCALAPPDATA%\handscroll`，再去 `chrome://extensions` 点刷新。设置页的「打开扩展管理页」按钮会新开一个标签页，不会关闭当前设置页。版本号真源是 `package.json` + `wxt.config.ts` 的 `manifest.version` + git tag，CI 校验三者与产物一致；弹窗上的版本号直接从 manifest 读，不做硬编码。
-
-固定目录 `%LOCALAPPDATA%\handscroll` 保证扩展 ID 不变，设置与已存结果（IndexedDB）不丢。
+自动化 CI、双平台（GitHub / Gitee）发版流水线与版本校验规则详见 [开发与构建指南](docs/development.md)。
 
 ## 配置
 
-没有环境变量、没有构建时 secret。用户可见的设置是设置页里的八项，点选即生效、没有保存按钮，存在 `chrome.storage.local`：
+扩展无任何环境变量或构建时密钥。所有配置均在扩展「设置」页中点选即生效（保存在 `chrome.storage.local`）：
 
-| 设置 | 默认值 | 说明 |
+| 设置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| 采集速度 | 100% | 滑杆 30–100%，100% = 原均衡（每屏最多等 1.5s、重叠 80px），60% = 原稳定优先（2.5s/120px），30% 更慢（4s/150px）；实际调的是等待上限与重叠带，滚动本身是瞬时的 |
-| 吸顶栏 | 隐藏 | 采集时临时隐藏，结束后还原 |
-| 超高页 | 自动分段 | 超过 canvas 上限时拆成多张，不是硬拼一张 |
-| 录制默认来源 | 标签页 | 标签页 / 屏幕 / 框选 |
-| 音频 | 关 | 关 / 页面声音 / 麦克风 / 混音。屏幕源下「页面声音」是系统或共享标签页音频，麦克风是独立一路 |
-| 清晰度 | 均衡 | 只改码率 2 / 4 / 8 Mbps，**不改分辨率**（分辨率由画面源决定） |
-| 帧率 | 30fps | 可切 60；标签页源由浏览器决定，只有屏幕源与框选 canvas 按设定值走 |
-| 自动清理 | 7 天 | 结果只存本机，到期自动删 |
+| 采集速度 | `100%` | 滑杆 `30%–100%`：调整每屏最大等待上限与重叠带（`100%` 为 1.5s / 80px，`60%` 为 2.5s / 120px，`30%` 为 4s / 150px） |
+| 吸顶栏 | 隐藏 | 采集时临时隐藏固定定位栏，结束后自动还原 |
+| 超高页 | 自动分段 | 超过浏览器 canvas 尺寸上限时自动拆分为多张 |
+| 默认来源 | 标签页 | 录制默认源：标签页 / 屏幕 / 框选（设为「框选」时弹窗默认打开框选模式） |
+| 音频 | 关 | 关 / 页面声音 / 麦克风 / 混音（屏幕源下「页面声音」对应系统或共享标签页音频） |
+| 清晰度 | 均衡 | 调整码率 `2 / 4 / 8 Mbps`，不改原始分辨率 |
+| 帧率 | `30fps` | 可切换 `60fps`（标签页源跟随页面，屏幕源与框选按设定值） |
+| 开始倒计时 | `3 秒` | 可选关或 3 秒，给手离开键盘留缓冲 |
+| 自动停止 | 关 | 可设 5 / 10 / 30 分钟，防止长时间录制忘记停止 |
+| 点击高亮 | 关 | 录制时在鼠标点击处绘制涟漪提示 |
+| 自动清理 | `7 天` | 历史结果仅存本机，到期自动清理（可选不清理 / 7 天 / 30 天） |
+| 快速模式 | 关 | 开启后录制停止直接下载，不打开结果页 |
 
-各场景该用哪一组取值、默认值为什么这样定，见 [`docs/scenarios.md`](docs/scenarios.md)。录制 HUD 会显示本次实际生效的来源 / 帧率 / 清晰度 / 音频档位；要了声音却没拿到音轨时当场说明，不静默产出无声视频。
+各场景推荐组合见 [场景与录制配置](docs/scenarios.md)。
 
-v1.1 起**不再占用全局快捷键**（`chrome.commands` 已移除），统一从工具栏图标进入；界面为克制的 Material Design 3（深靛蓝只给主行动、朱砂只给录制中，小圆角 + 细描边），结果页铺满标签页并支持缩放 / 拖拽 / 裁剪。
+### 权限说明
 
-### 权限
+仅申请 `activeTab`、`scripting`、`storage`、`tabCapture`、`offscreen`、`clipboardWrite`、`unlimitedStorage`，**不申请 `<all_urls>` 常驻主机权限**。更新检查域名通过 `optional_host_permissions` 按需授权，默认安装零网络权限。
 
-`activeTab`、`scripting`、`storage`、`tabCapture`、`offscreen`、`clipboardWrite`、`unlimitedStorage`。**不申请 `<all_urls>` 常驻主机权限**：页内脚本由 `chrome.scripting.executeScript` 在用户点动作后才注入，安装提示不会索要"读取所有网站的数据"。下载走页面里的 `<a download>`，不用 `chrome.downloads`。
+## 已知限制
 
-## 已知限制 / 故障排查
+- **长截图需保持标签页在前台**：`captureVisibleTab` 只能抓取当前可见标签页，切到后台会导致该帧留出缺口（结果页以斜纹标出）。录制不受此限制。
+- **屏幕录制需经系统选择器**：浏览器安全策略要求用户手动选择屏幕或窗口，扩展无法静默一键开录。
+- **受限页面不可采集**：`chrome://`、扩展商店与浏览器内部页面无法注入采集，扩展会直接提示原因。
+- **浏览器硬限制**：受 DRM 保护的画面、`captureVisibleTab` 约 2 次/秒的调用配额、canvas 单边 `65535 px` 与总面积 `268,435,456 px` 上限均为浏览器限制，超高页会自动分段。
+- **录制格式**：当前稳定输出为 WebM（VP9，VP8 兜底）。
+- **手动覆盖升级**：未打包扩展无法静默自更新，需按提示覆盖固定目录并在扩展管理页点击「重新加载」。
+- **音频采集提示**：开启音频但未拿到音轨（如无声标签页、未勾选系统音频、麦克风被拒）时，录制 HUD 会当场说明原因。
+- **本地存储随卸载清空**：所有结果存放在扩展自身的 IndexedDB 中，卸载扩展会一并清除，重要文件请及时下载。
 
-- **长截图请保持标签页在前台**。`captureVisibleTab` 只能拍当前可见的标签页；被切到后台时该帧会留成缺口（结果页细条用斜纹标出），不会静默拍错页面。录制不受影响，`tabCapture` 在后台也继续。
-- **屏幕录制会弹系统选择器**，浏览器要求由用户选一个屏幕或窗口，扩展不能替你决定；这一步不承诺"一键开录"。
-- `chrome://`、扩展商店、浏览器内部页面不能采集或录制，扩展会直接说明原因并给出口。
-- 受 DRM 保护的画面、`captureVisibleTab` 约 2 次/秒的配额、canvas 单边 65535 px 与总面积 268,435,456 px 上限都是浏览器硬限制；超高页面因此自动分段。
-- **格式目前只有 WebM**（VP9，VP8 兜底）。MP4 / H.264 要等 WebCodecs 实测通过才加，设置页不摆没验证过的选项。
-- **升级不会自动改写扩展文件**：未打包扩展做不到静默自更新，检查出新版本后仍需人执行一条命令并点「重新加载」。检查更新本身只是一次只读 GET，不是云服务。
-- **声音能录到吗**：能，四档可选，默认是关。选了非「关」却没拿到音轨（无声标签页、系统未共享音频、麦克风被拒），HUD 会写明原因。
-- 结果存在扩展自己的 IndexedDB 里，卸载扩展会一起清掉。要长期保存请用结果页的「下载」。
-- 离线可跑：没有 CDN、没有远程字体、没有遥测。字体走系统栈，字标已转曲。
+## 文档与开发
 
-## 开发规约
+| 文档 | 内容 |
+| --- | --- |
+| [开发与构建指南](docs/development.md) | 源码构建、测试命令、技术栈选型、目录结构与发版流水线 |
+| [需求基线](docs/requirements.md) | 核心功能需求与约束 |
+| [界面规格](docs/design.md) | Material Design 3 界面与组件规范 |
+| [交互默认值](docs/interaction.md) | 弹窗、框选与结果页交互细节 |
+| [场景与录制配置](docs/scenarios.md) | 不同使用场景的参数推荐与取舍依据 |
+| [标志与视觉规范](docs/identity.md) | 图标、字标与配色系统 |
+| [架构设计](docs/architecture.md) | 扩展多入口通信与数据流 |
+| [参考资料](docs/references.md) | 浏览器 API 与规范参考 |
+| [开发规约](AGENTS.md) & [变更记录](CHANGELOG.md) | 协作约定与各版本变更日志 |
 
-见 [`AGENTS.md`](AGENTS.md)。变更记录见 [`CHANGELOG.md`](CHANGELOG.md)，许可证见 [`LICENSE`](LICENSE)。
+## 许可
 
-
+本项目采用 MIT 许可证开源，详见 [LICENSE](LICENSE)。
