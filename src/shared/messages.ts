@@ -39,6 +39,7 @@ export const MSG = {
   UI_DELETE: "ui:delete",
   UI_CHECK_UPDATE: "ui:checkUpdate",
   UI_UPDATE_STATUS: "ui:updateStatus",
+  UI_RELOAD_EXTENSION: "ui:reloadExtension",
 
   BG_GRAB_FRAME: "bg:grabFrame",
   BG_CAPTURE_PROGRESS: "bg:captureProgress",
@@ -179,6 +180,11 @@ export interface HudPayload {
 export interface CountdownPayload {
   itemId: string;
   secondsLeft: number;
+}
+
+export interface ReloadReply {
+  ok: boolean;
+  reason?: string;
 }
 
 export type SessionState =

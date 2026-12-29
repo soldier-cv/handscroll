@@ -229,20 +229,22 @@
               <button class="btn btn--sm" id="checkUpdate" type="button">立即检查</button>
             </div>
             <div class="update-panel" id="updatePanel" hidden>
-              <p class="update-panel-hint" id="updateCommandHint">
-                复制到 PowerShell 执行；版本没变就去 chrome://extensions 点刷新
-              </p>
+              <p class="update-panel-hint" id="pendingReloadHint" hidden></p>
+              <p class="update-panel-hint" id="updateCommandHint">复制到 PowerShell 执行，完成后点「重载扩展」生效</p>
               <code class="command" id="updateCommand"></code>
               <div class="opt-actions">
                 <button class="btn btn--sm" id="copyUpdate" type="button">复制下载命令</button>
                 <button class="btn btn--sm" id="openGuide" type="button">打开下载页</button>
+                <button class="btn btn--sm" id="openExtensions" type="button" title="打开扩展管理页手动查看或重载">
+                  打开扩展管理页
+                </button>
                 <button
                   class="btn btn--sm solid"
-                  id="openExtensions"
+                  id="reloadExtension"
                   type="button"
-                  title="在扩展管理页点「重新加载」即可载入新文件"
+                  title="重新加载扩展以启用磁盘上的新版本，完成后会自动重新打开设置页"
                 >
-                  打开扩展管理页
+                  重载扩展
                 </button>
               </div>
             </div>

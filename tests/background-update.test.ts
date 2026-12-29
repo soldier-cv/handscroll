@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkForUpdate, updateStatus } from "../src/background/update";
+import {
+  REOPEN_OPTIONS_KEY,
+  checkForUpdate,
+  consumeReopenOptionsFlag,
+  reloadExtension,
+  updateStatus,
+} from "../src/background/update";
 import {
   GITEE_LATEST_API,
   GITEE_RELEASES_PAGE,
@@ -59,16 +65,24 @@ const dto = (tag: string, digest: string | null = null) => {
   };
 };
 
+let reloadCalls = 0;
+
 vi.stubGlobal("chrome", {
   runtime: {
     getManifest: () => ({ version: "1.0.0" }),
     sendMessage: async () => null,
+    reload: () => {
+      reloadCalls += 1;
+    },
   },
   storage: {
     local: {
       get: async (key: string) => ({ [key]: store.get(key) }),
       set: async (value: Record<string, unknown>) => {
         for (const [key, entry] of Object.entries(value)) store.set(key, entry);
+      },
+      remove: async (key: string) => {
+        store.delete(key);
       },
     },
   },
@@ -110,6 +124,7 @@ beforeEach(() => {
   headStatus = 200;
   headCalls = [];
   githubDigest = null;
+  reloadCalls = 0;
 });
 
 describe("background.checkForUpdate", () => {
@@ -427,5 +442,40 @@ describe("background：附件被清理 / 检查卡死 / 结论过期", () => {
     expect(status.command).toContain("hs-1.1.0.zip");
     expect(status.command).not.toContain("hs.zip");
     expect(status.command).toContain("catch{");
+  });
+});
+
+describe("background：重载扩展与自动重开设置页", () => {
+  it("活跃任务期间拒绝重载，不写重开标记也不调 reload", async () => {
+    for (const active of [
+      "starting",
+      "selecting",
+      "capturing",
+      "countdown",
+      "recording",
+      "paused",
+      "saving",
+    ] as const) {
+      const reply = await reloadExtension(active, (fn) => fn());
+      expect(reply.ok).toBe(false);
+      expect(reply.reason).toContain("正在进行截图或录制");
+    }
+    expect(store.has(REOPEN_OPTIONS_KEY)).toBe(false);
+    expect(reloadCalls).toBe(0);
+  });
+
+  it("空闲时写入重开标记并触发 runtime.reload", async () => {
+    const reply = await reloadExtension("idle", (fn) => fn());
+    expect(reply).toEqual({ ok: true });
+    expect(store.get(REOPEN_OPTIONS_KEY)).toBe(true);
+    expect(reloadCalls).toBe(1);
+  });
+
+  it("consumeReopenOptionsFlag 只消费一次，避免循环打开设置页", async () => {
+    expect(await consumeReopenOptionsFlag()).toBe(false);
+    store.set(REOPEN_OPTIONS_KEY, true);
+    expect(await consumeReopenOptionsFlag()).toBe(true);
+    expect(store.has(REOPEN_OPTIONS_KEY)).toBe(false);
+    expect(await consumeReopenOptionsFlag()).toBe(false);
   });
 });

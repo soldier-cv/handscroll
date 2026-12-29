@@ -1,4 +1,5 @@
 import { MSG, send } from "../shared/messages";
+import type { ReloadReply, SessionState } from "../shared/messages";
 import type { BrowserKind, ReleaseInfo, UpdateSource, UpdateStatus } from "../shared/update";
 import {
   GITEE_LATEST_API,
@@ -21,6 +22,8 @@ import {
 } from "../shared/update";
 
 const STORAGE_KEY = "updateStatus";
+/** 点「重载扩展」前写下此标记；新进程启动后消费一次并重新打开设置页，避免用户以为扩展被关掉了。 */
+export const REOPEN_OPTIONS_KEY = "reopenOptionsAfterReload";
 /** 单条 API 的超时。含附件 HEAD 探测（4s）与复核（3s），串行最坏约 17s–22s，总有一个终态。 */
 const API_TIMEOUT_MS = 6000;
 /** 镜像有结论时的 GitHub 复核：权威源更高就采用；失败维持镜像结论。 */
@@ -63,6 +66,32 @@ async function hasPermission(): Promise<boolean> {
 
 export async function updateStatus(): Promise<UpdateStatus> {
   return readStatus();
+}
+
+/** 启动时检查是否刚由设置页发起过重载；先删标记再返回，避免异常时循环弹窗。 */
+export async function consumeReopenOptionsFlag(): Promise<boolean> {
+  const stored = await chrome.storage.local.get(REOPEN_OPTIONS_KEY);
+  if (!stored[REOPEN_OPTIONS_KEY]) return false;
+  await chrome.storage.local.remove(REOPEN_OPTIONS_KEY);
+  return true;
+}
+
+/**
+ * 发起扩展重载以载入磁盘上已覆盖的新文件。
+ * 若当前有采集 / 录制 / 倒计时等活跃任务则拒绝，避免把进行中的结果丢掉。
+ */
+export async function reloadExtension(
+  state: SessionState,
+  scheduleReload: (fn: () => void) => void = (fn) => {
+    setTimeout(fn, 50);
+  },
+): Promise<ReloadReply> {
+  if (state !== "idle") {
+    return { ok: false, reason: "正在进行截图或录制，请先完成或取消后再重载" };
+  }
+  await chrome.storage.local.set({ [REOPEN_OPTIONS_KEY]: true });
+  scheduleReload(() => chrome.runtime.reload());
+  return { ok: true };
 }
 
 /** 一次只读 GET + 严格校验。带超时，避免后台检查永远停在「正在检查」。 */

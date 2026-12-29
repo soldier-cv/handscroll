@@ -22,7 +22,7 @@ import {
   finishCapture,
   cancelCapture,
 } from "./capture";
-import { checkForUpdate, updateStatus } from "./update";
+import { checkForUpdate, consumeReopenOptionsFlag, reloadExtension, updateStatus } from "./update";
 import {
   countdown,
   beginRecord,
@@ -103,6 +103,8 @@ export function bootstrapBackground(): void {
       }
       case MSG.UI_UPDATE_STATUS:
         return updateStatus();
+      case MSG.UI_RELOAD_EXTENSION:
+        return reloadExtension(session.state);
       case MSG.BG_GRAB_FRAME:
       case MSG.BG_CAPTURE_PROGRESS:
       case MSG.BG_CAPTURE_DONE: {
@@ -143,6 +145,12 @@ export function bootstrapBackground(): void {
       await broadcast();
     })();
   });
+
+  void consumeReopenOptionsFlag()
+    .then((shouldOpen) => {
+      if (shouldOpen) return chrome.runtime.openOptionsPage();
+    })
+    .catch(() => {});
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.settings) return;

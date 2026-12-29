@@ -1,6 +1,7 @@
 import "../../src/ui/app.css";
 import { bindChoices } from "../../src/ui/choices";
 import { MSG, onMessages, send } from "../../src/shared/messages";
+import type { ReloadReply } from "../../src/shared/messages";
 import { captureConfig, loadSettings, saveSettings, supportsMp4 } from "../../src/shared/settings";
 import {
   CAPTURE_SPEED_MAX,
@@ -8,7 +9,14 @@ import {
   DEFAULT_SETTINGS,
   type Settings,
 } from "../../src/shared/types";
-import { GITEE_RELEASES_PAGE, UPDATE_ORIGINS, detectBrowser } from "../../src/shared/update";
+import {
+  GITEE_RELEASES_PAGE,
+  UPDATE_ORIGINS,
+  compareVersions,
+  detectBrowser,
+  parseManifestVersion,
+  pendingReloadVersion,
+} from "../../src/shared/update";
 import type { UpdateSource, UpdateStatus } from "../../src/shared/update";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -16,6 +24,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 let snackTimer: number | null = null;
 let resetArmed = false;
 let resetTimer: number | null = null;
+let lastUpdateStatus: UpdateStatus | null = null;
+let diskVersion: string | null = null;
 
 function toast(message: string): void {
   const bar = $("snackbar");
@@ -75,8 +85,13 @@ const BROWSER_TEXT: Record<UpdateStatus["browser"], string> = {
 };
 
 function renderUpdate(status: UpdateStatus): void {
+  lastUpdateStatus = status;
   const available = status.state === "available";
-  const hasCommand = available && Boolean(status.command);
+  const pending = pendingReloadVersion(status.current, diskVersion);
+  // 磁盘已经是远端版本（用户刚执行完命令）时不再展示重复的下载命令，只引导点重载。
+  const alreadyOnDisk =
+    pending !== null && status.remote !== null && compareVersions(pending, status.remote) >= 0;
+  const hasCommand = available && Boolean(status.command) && !alreadyOnDisk;
 
   let text = STATE_TEXT[status.state];
   if (status.state === "latest" && status.remote) text += `（${status.remote}）`;
@@ -87,10 +102,20 @@ function renderUpdate(status: UpdateStatus): void {
   if (status.checkedAt) {
     text += ` · ${new Date(status.checkedAt).toLocaleString("zh-CN", { hour12: false })}`;
   }
+  if (pending) {
+    text = `磁盘版本已更新为 ${pending}（当前运行 ${status.current}），重载后生效`;
+  }
   $("updateStatus").textContent = text;
 
-  // 没查到版本时仍要给「打开下载页 / 重载扩展」，只是没有命令可复制。
+  const pendingHint = $("pendingReloadHint");
+  pendingHint.hidden = !pending;
+  pendingHint.textContent = pending
+    ? `检测到磁盘上的 manifest.json 已是 ${pending}，当前运行的仍是 ${status.current}。点「重载扩展」即可载入新版本并保留现有设置。`
+    : "";
+
+  // 有待生效磁盘版本或查不到版本时都要展示操作面板。
   const showPanel =
+    pending !== null ||
     available ||
     status.state === "stale" ||
     status.state === "failed" ||
@@ -99,11 +124,47 @@ function renderUpdate(status: UpdateStatus): void {
   $("updateCommandHint").hidden = !hasCommand;
   $("updateCommand").hidden = !hasCommand;
   $("copyUpdate").hidden = !hasCommand;
-  $("updateCommand").textContent = status.command || "";
+  $("updateCommand").textContent = hasCommand ? status.command || "" : "";
   $("updateCommand").dataset.guide = status.guide || GITEE_RELEASES_PAGE;
   $("copyUpdate").textContent = "复制下载命令";
   $("checkUpdate").textContent = status.state === "checking" ? "正在检查…" : "立即检查";
   $("checkUpdate").toggleAttribute("disabled", status.state === "checking");
+}
+
+/** 读取本地扩展目录里的 manifest.json（零网络），识别「已覆盖文件但尚未重载」。 */
+async function refreshDiskVersion(): Promise<void> {
+  try {
+    const response = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+    if (!response.ok) return;
+    diskVersion = parseManifestVersion(await response.json());
+  } catch {
+    diskVersion = null;
+  }
+  if (lastUpdateStatus) renderUpdate(lastUpdateStatus);
+}
+
+async function triggerReload(): Promise<void> {
+  const button = $("reloadExtension") as HTMLButtonElement;
+  button.disabled = true;
+  button.textContent = "正在重载…";
+  try {
+    const reply = await send<undefined, ReloadReply>(MSG.UI_RELOAD_EXTENSION);
+    if (reply && !reply.ok) {
+      toast(reply.reason || "当前无法重载，请稍后重试");
+      button.disabled = false;
+      button.textContent = "重载扩展";
+      return;
+    }
+    if (!reply) {
+      toast("未连接到后台，请点「打开扩展管理页」手动重载");
+      button.disabled = false;
+      button.textContent = "重载扩展";
+    }
+  } catch {
+    toast("重载请求失败，请点「打开扩展管理页」手动重载");
+    button.disabled = false;
+    button.textContent = "重载扩展";
+  }
 }
 
 /** 权限请求必须在用户手势里发起，不能放到 background 或页面加载时。 */
@@ -223,6 +284,7 @@ async function init(): Promise<void> {
   }
   const initial = await send<undefined, UpdateStatus>(MSG.UI_UPDATE_STATUS);
   if (initial) renderUpdate(initial);
+  await refreshDiskVersion();
 
   for (const group of document.querySelectorAll<HTMLElement>(".opt-choices")) {
     bindChoices(group);
@@ -275,8 +337,11 @@ async function init(): Promise<void> {
     void chrome.tabs.create({ url: guide });
   });
   $("openExtensions").addEventListener("click", () => {
-    // 不调用 runtime.reload()：那会销毁当前设置页。打开扩展管理页，由人点刷新。
     void chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+  });
+  $("reloadExtension").addEventListener("click", () => void triggerReload());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refreshDiskVersion();
   });
 
   onMessages(["update:"], (msg) => {

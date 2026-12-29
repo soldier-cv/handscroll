@@ -11,7 +11,9 @@ import {
   detectBrowser,
   initialUpdateStatus,
   isNewer,
+  parseManifestVersion,
   parseReleaseDto,
+  pendingReloadVersion,
   pickAsset,
   parseTag,
   parseTagFromReleaseUrl,
@@ -410,5 +412,24 @@ describe("preferAuthoritativeRelease", () => {
     const picked = preferAuthoritativeRelease(base("v1.3.0", "gitee"), base("v1.1.0", "github"));
     expect(picked.info.source).toBe("gitee");
     expect(picked.note).toContain("高于权威源 GitHub");
+  });
+});
+
+describe("本地磁盘 manifest 版本比对", () => {
+  it("parseManifestVersion 只接受合法版本号", () => {
+    expect(parseManifestVersion({ version: "1.2.15" })).toBe("v1.2.15");
+    expect(parseManifestVersion({ version: "v1.2.16" })).toBe("v1.2.16");
+    expect(parseManifestVersion({ version: "dev" })).toBeNull();
+    expect(parseManifestVersion({})).toBeNull();
+    expect(parseManifestVersion(null)).toBeNull();
+  });
+
+  it("pendingReloadVersion 只在磁盘版本与运行版本不同时返回磁盘版本", () => {
+    expect(pendingReloadVersion("v1.2.8", "v1.2.15")).toBe("v1.2.15");
+    expect(pendingReloadVersion("v1.2.15", "v1.2.8")).toBe("v1.2.8");
+    expect(pendingReloadVersion("v1.2.15", "v1.2.15")).toBeNull();
+    expect(pendingReloadVersion("1.2.15", "v1.2.15")).toBeNull();
+    expect(pendingReloadVersion("v1.2.15", null)).toBeNull();
+    expect(pendingReloadVersion("v1.2.15", "bad")).toBeNull();
   });
 });

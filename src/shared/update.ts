@@ -174,6 +174,20 @@ export function parseTag(raw: unknown): string | null {
   return /^[vV]/.test(tag) ? `v${tag.slice(1)}` : `v${tag}`;
 }
 
+/** 磁盘 manifest.json 里的 version 字段 -> 规范版本号。 */
+export function parseManifestVersion(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  return parseTag((raw as { version?: unknown }).version);
+}
+
+/** 对比运行中版本与磁盘 manifest 版本；不同时返回磁盘版本号（提示需重载），一致或未知返回 null。 */
+export function pendingReloadVersion(running: string, disk: string | null): string | null {
+  const current = parseTag(running);
+  const next = disk ? parseTag(disk) : null;
+  if (!current || !next) return null;
+  return compareVersions(next, current) === 0 ? null : next;
+}
+
 /** 发布页跟着渠道走：在 Gitee 查到的就回 Gitee，国内用户不必跳回 GitHub。 */
 export function releasePageFor(source: UpdateSource): string {
   return source === "gitee" ? GITEE_RELEASES_PAGE : GITHUB_RELEASES_PAGE;
