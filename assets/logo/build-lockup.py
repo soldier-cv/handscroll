@@ -88,13 +88,15 @@ def split_icon(icon_body: str) -> tuple[str, str]:
 
 
 def seal_markup(icon_body: str, left: float, bottom: float, size: float, color: str) -> str:
-    """把 256 栅格里的印（40..216）摆到 left/bottom、边长 size 的位置。
+    """把 256 栅格里的印（16..240）摆到 left/bottom、边长 size 的位置。
 
     墨色组合保留图标的多色渐变印面；纸色（反白）组合把印面换成单色。
     """
-    scale = size / 176.0
-    sx = left - 40 * scale
-    sy = bottom + 216 * scale  # 翻转前是 y 向上：216 那条边落在 bottom + size
+    seal_inset = 16.0
+    seal_span = 256.0 - 2 * seal_inset
+    scale = size / seal_span
+    sx = left - seal_inset * scale
+    sy = bottom + (256.0 - seal_inset) * scale  # 翻转前是 y 向上：240 那条边落在 bottom + size
     body = icon_body.replace("#3B5BDB", color)
     if color != INK:
         body = body.replace("url(#multi)", color)

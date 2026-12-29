@@ -11,5 +11,10 @@ images = [Image.open(ICONS / f"icon{size}.png").convert("RGBA") for size in (16,
 
 for target in (ROOT / "favicon.ico", ROOT / "public" / "favicon.ico"):
     target.parent.mkdir(parents=True, exist_ok=True)
-    images[0].save(target, format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
+    images[-1].save(
+        target,
+        format="ICO",
+        sizes=[(16, 16), (32, 32), (48, 48)],
+        append_images=images[:-1],
+    )
     print(f"wrote {target.relative_to(ROOT)}")
