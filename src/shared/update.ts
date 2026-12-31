@@ -15,6 +15,7 @@ export const GITHUB_REPO = "handscroll";
 export const GITEE_OWNER = "huaxudong";
 export const GITEE_REPO = "handscroll";
 
+export const GITHUB_REPO_PAGE = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 export const GITEE_LATEST_API = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/latest`;
 export const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_LATEST_PAGE = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;

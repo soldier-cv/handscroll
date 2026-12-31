@@ -11,6 +11,7 @@ import {
 } from "../../src/shared/types";
 import {
   GITEE_RELEASES_PAGE,
+  GITHUB_REPO_PAGE,
   UPDATE_ORIGINS,
   compareVersions,
   detectBrowser,
@@ -125,7 +126,7 @@ function renderUpdate(status: UpdateStatus): void {
   $("updateCommand").hidden = !hasCommand;
   $("copyUpdate").hidden = !hasCommand;
   $("updateCommand").textContent = hasCommand ? status.command || "" : "";
-  $("updateCommand").dataset.guide = status.guide || GITEE_RELEASES_PAGE;
+  $("openGuide").dataset.guide = status.guide || GITEE_RELEASES_PAGE;
   $("copyUpdate").textContent = "复制下载命令";
   $("checkUpdate").textContent = status.state === "checking" ? "正在检查…" : "立即检查";
   $("checkUpdate").toggleAttribute("disabled", status.state === "checking");
@@ -269,6 +270,7 @@ async function init(): Promise<void> {
   const version = `v${chrome.runtime.getManifest().version}`;
   $("version").textContent = version;
   $("currentVer").textContent = version;
+  $<HTMLAnchorElement>("githubRepo").href = GITHUB_REPO_PAGE;
   bindRailNav();
 
   render(await loadSettings());
@@ -333,7 +335,7 @@ async function init(): Promise<void> {
   $("checkUpdate").addEventListener("click", () => void checkUpdate(true));
   $("copyUpdate").addEventListener("click", () => void copyCommand());
   $("openGuide").addEventListener("click", () => {
-    const guide = $("updateCommand").dataset.guide || GITEE_RELEASES_PAGE;
+    const guide = $("openGuide").dataset.guide || GITEE_RELEASES_PAGE;
     void chrome.tabs.create({ url: guide });
   });
   $("openExtensions").addEventListener("click", () => {

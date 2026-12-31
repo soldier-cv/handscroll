@@ -44,6 +44,7 @@
   background: var(--surface-container-lowest);
   color: var(--on-surface);
   font: var(--type-label-lg);
+  text-decoration: none;
   white-space: nowrap;
   transition:
     background var(--dur-short) var(--ease-standard),
@@ -54,6 +55,10 @@
 .btn svg {
   width: 16px;
   height: 16px;
+}
+.btn svg.icon-fill {
+  fill: currentColor;
+  stroke: none;
 }
 .btn:hover:not(:disabled) {
   background: var(--surface-container-low);
@@ -928,6 +933,13 @@
   font: var(--type-body-sm);
   margin-top: 2px;
 }
+.opt-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  flex-wrap: wrap;
+}
 
 /* 设置页分段选择片（同心圆角 8px 外框 + 3px 槽距 + 5px 选中片） */
 .opt-choices {
@@ -1051,7 +1063,7 @@
 .update-panel {
   padding: var(--sp-4);
   background: var(--surface-container-low);
-  border-top: 1px solid var(--outline-variant);
+  border-bottom: 1px solid var(--outline-variant);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
